@@ -3174,9 +3174,10 @@ function setInvView(v) {
   if (g) renderInvTrend(); else renderInv();   // a chart needs a visible box
 }
 $("invViewToggle").onclick = (e) => { const b = e.target.closest("button[data-mode]"); if (b) setInvView(b.dataset.mode); };
+// Trend rows (user, 1 Dec): UC + UR + US together as "In Depot"; Available split by days since the last movement
 const INV_TREND = [["al", "Allocated (AL)", "#7B5EA7", ["al"]], ["av30", "Available <30 Days", "#1F8A4C", ["av30"]],
-  ["avold", "Available >30 Days", "#D98E04", ["av60", "av90", "av91"]], ["uc", "Under Cleaning (UC)", "#0E9AA7", ["uc"]],
-  ["ur", "Under Repair (UR)", "#C24A2E", ["ur"]], ["us", "Under Survey (US)", "#E0712B", ["us"]]];
+  ["av60", "Available >30 Days", "#D98E04", ["av60"]], ["av90", "Available >60 Days", "#E0712B", ["av90"]],
+  ["av91", "Available >90 Days", "#C24A2E", ["av91"]], ["indep", "In Depot (UC + UR + US)", "#0E9AA7", ["uc", "ur", "us"]]];
 async function loadInvTrend() {
   try { invT.data = await api("/api/mongo", { dataset: "invTrend" }); invT.err = ""; }
   catch (e) { if (e.message === "signed out" || e.message === "no access") return; invT.err = e.message; }
