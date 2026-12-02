@@ -1649,6 +1649,11 @@ document.addEventListener("scroll", (e) => {   // keep the panel under its butto
 const CAT_COLORS = { Lease: "#2563eb", Detention: "#d97706", EXIM: "#059669", "M&R": "#7c3aed", Other: "#64748b" };
 // Charges outside Lease / Detention / EXIM / M&R are shown under their own name (KPI card, mix, trend), not lumped into "Other".
 const MAIN_CATS = ["Lease", "Detention", "EXIM", "M&R"];
+// Performance KPI cards after Total Revenue (user, 2 Dec 2026); baskets matched by name, whatever their number prefix
+const KPI_CARDS = [["Lease Revenue", { cat: "Lease", color: "#2F6FB0" }],
+  ["Detention & Demurrage", { basket: "Detention & Demurrage", re: /detention\s*&\s*demurrage/i, color: "#D98E04" }],
+  ["Tank Rent", { basket: "Tank Rent", re: /tank\s*rent/i, color: "#1F8A4C" }],
+  ["Maintenance & Repair", { basket: "Maintenance & Repair", re: /mainten?an?ce\s*&\s*repair|maintanance\s*&\s*repair/i, color: "#7B5EA7" }]];
 const EXTRA_COLORS = ["#0891b2", "#db2777", "#65a30d", "#ea580c", "#4f46e5", "#0d9488", "#b45309", "#9333ea", "#dc2626", "#475569"];
 const catOf = (l) => (l.category === "Other" ? l.charge || "Other" : l.category);
 const catColor = (c) => CAT_COLORS[c] || EXTRA_COLORS[Math.max(0, allCharges().indexOf(c)) % EXTRA_COLORS.length];
@@ -1772,7 +1777,7 @@ function laneMoves(lane, port) {
 const blTankList = (bl) => { const v = state.blTanks?.[String(bl).toUpperCase()]; return Array.isArray(v) ? v : []; };
 const matches = (l, f) => l.date >= f.from && l.date <= f.to && (!f.category || catOf(l) === f.category)
   && (f.agent === undefined || l.agent === f.agent) && (!f.lane || laneOf(l) === f.lane) && (f.portLane === undefined || l.lane === f.portLane) && (f.blNo === undefined || l.blNo === f.blNo)
-  && (f.charge === undefined || l.charge === f.charge) && (f.basket === undefined || l.basket === f.basket) && (f.shipper === undefined || l.shipper === f.shipper)
+  && (f.charge === undefined || l.charge === f.charge) && (f.basket === undefined || l.basket === f.basket) && (!f.basketRe || f.basketRe.test(l.basket || "")) && (f.shipper === undefined || l.shipper === f.shipper)
   && (f.pol === undefined || l.pol === f.pol) && (f.pod === undefined || l.pod === f.pod)
   && (!f.noLane || !laneOf(l)) && (!f.agentsIn || f.agentsIn.has(l.agent)) && (!f.lanesIn || f.lanesIn.has(laneOf(l))) && (!f.notCharges || !f.notCharges.has(l.charge));
 
@@ -2098,13 +2103,16 @@ function render() {
   renderChargeFilter();
   const lines = inPeriod(), k = kpis(lines), kAll = kpis(inPeriodAll());   // Total Revenue card always covers every charge
 
-  const cards = [["Total Revenue", null], ...MAIN_CATS.map((c) => [`${c} Revenue`, c])];   // the 5 main cards only
-  $("kpis").innerHTML = cards.map(([label, cat]) => {
-    const v = cat ? k.byCat[cat] : kAll.total;
-    return `<button class="kpi" data-cat="${esc(cat || "")}" title="${esc(money(v))}" style="border-top-color:${cat ? catColor(cat) : "#1E3A8A"}">
+  // cards (user, 2 Dec 2026): Detention & Demurrage, Tank Rent and Maintenance & Repair are baskets of the charge mapping sheet
+  // (replacing the Detention / EXIM / M&R category cards); Lease Revenue stays the Lease category
+  const bsum = (re) => lines.reduce((a, l) => a + (re.test(l.basket || "") ? l.amount : 0), 0);
+  const cards = [["Total Revenue", null], ...KPI_CARDS.map(([label, sel]) => [label, sel])];
+  $("kpis").innerHTML = cards.map(([label, sel]) => {
+    const cat = sel?.cat, v = !sel ? kAll.total : cat ? k.byCat[cat] : bsum(sel.re);
+    return `<button class="kpi" data-cat="${esc(cat || "")}" data-basket="${esc(sel?.basket || "")}" data-label="${esc(label)}" title="${esc(money(v))}" style="border-top-color:${sel ? sel.color : "#1E3A8A"}">
       <div class="lbl">${esc(label)}</div>
       <div class="val">${moneyCr(v)}</div>
-      ${cat ? "" : `<div class="note muted">${allChargesOn() ? "" : `Selected charges ${moneyCr(k.total)}<br>Other charges ${moneyCr(kAll.total - k.total)}<br>`}Gross ${moneyCr(kAll.gross)} · CN ${moneyCr(kAll.credit)}</div>`}</button>`;
+      ${sel ? "" : `<div class="note muted">${allChargesOn() ? "" : `Selected charges ${moneyCr(k.total)}<br>Other charges ${moneyCr(kAll.total - k.total)}<br>`}Gross ${moneyCr(kAll.gross)} · CN ${moneyCr(kAll.credit)}</div>`}</button>`;
   }).join("");
 
   // Only the visible view is drawn (Chart.js can't size a hidden canvas).
@@ -2154,7 +2162,12 @@ $("viewToggle").onclick = (e) => {
   const m = e.target.closest("button")?.dataset.mode;
   if (m && m !== state.mode) { state.mode = m; render(); }
 };
-$("kpis").onclick = (e) => { const b = e.target.closest(".kpi"); if (b) { const c = b.dataset.cat || undefined; openDrill(c ? { title: MAIN_CATS.includes(c) ? `${c} Revenue` : catLabel(c), category: c } : { title: "Total Revenue — all charges", allCharges: true }); } };
+$("kpis").onclick = (e) => {
+  const b = e.target.closest(".kpi"); if (!b) return;
+  const c = b.dataset.cat || undefined, bk = b.dataset.basket || undefined;
+  if (bk) { const sel = KPI_CARDS.find(([, s]) => s.basket === bk)[1]; return openDrill({ title: b.dataset.label, basketRe: sel.re }); }
+  openDrill(c ? { title: b.dataset.label || catLabel(c), category: c } : { title: "Total Revenue — all charges", allCharges: true });
+};
 
 Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
 Chart.defaults.color = "#64748b";
