@@ -1733,6 +1733,11 @@ document.addEventListener("scroll", (e) => {   // keep the panel under its butto
 const CAT_COLORS = { Lease: "#2563eb", Detention: "#d97706", EXIM: "#059669", "M&R": "#7c3aed", Other: "#64748b" };
 // Charges outside Lease / Detention / EXIM / M&R are shown under their own name (KPI card, mix, trend), not lumped into "Other".
 const MAIN_CATS = ["Lease", "Detention", "EXIM", "M&R"];
+// Performance KPI cards after Total Revenue (user, 2 Dec 2026); baskets matched by name, whatever their number prefix
+const KPI_CARDS = [["Lease Revenue", { cat: "Lease", color: "#2F6FB0" }],
+  ["Detention & Demurrage", { basket: "Detention & Demurrage", re: /detention\s*&\s*demurrage/i, color: "#D98E04" }],
+  ["Tank Rent", { basket: "Tank Rent", re: /tank\s*rent/i, color: "#1F8A4C" }],
+  ["Maintenance & Repair", { basket: "Maintenance & Repair", re: /mainten?an?ce\s*&\s*repair|maintanance\s*&\s*repair/i, color: "#7B5EA7" }]];
 const EXTRA_COLORS = ["#0891b2", "#db2777", "#65a30d", "#ea580c", "#4f46e5", "#0d9488", "#b45309", "#9333ea", "#dc2626", "#475569"];
 const catOf = (l) => (l.category === "Other" ? l.charge || "Other" : l.category);
 const catColor = (c) => CAT_COLORS[c] || EXTRA_COLORS[Math.max(0, allCharges().indexOf(c)) % EXTRA_COLORS.length];
@@ -1856,7 +1861,7 @@ function laneMoves(lane, port) {
 const blTankList = (bl) => { const v = state.blTanks?.[String(bl).toUpperCase()]; return Array.isArray(v) ? v : []; };
 const matches = (l, f) => l.date >= f.from && l.date <= f.to && (!f.category || catOf(l) === f.category)
   && (f.agent === undefined || l.agent === f.agent) && (!f.lane || laneOf(l) === f.lane) && (f.portLane === undefined || l.lane === f.portLane) && (f.blNo === undefined || l.blNo === f.blNo)
-  && (f.charge === undefined || l.charge === f.charge) && (f.basket === undefined || l.basket === f.basket) && (f.shipper === undefined || l.shipper === f.shipper)
+  && (f.charge === undefined || l.charge === f.charge) && (f.basket === undefined || l.basket === f.basket) && (!f.basketRe || f.basketRe.test(l.basket || "")) && (f.shipper === undefined || l.shipper === f.shipper)
   && (f.pol === undefined || l.pol === f.pol) && (f.pod === undefined || l.pod === f.pod)
   && (!f.noLane || !laneOf(l)) && (!f.agentsIn || f.agentsIn.has(l.agent)) && (!f.lanesIn || f.lanesIn.has(laneOf(l))) && (!f.notCharges || !f.notCharges.has(l.charge));
 
@@ -2188,13 +2193,16 @@ function render() {
   renderChargeFilter();
   const lines = inPeriod(), k = kpis(lines), kAll = kpis(inPeriodAll());   // Total Revenue card always covers every charge
 
-  const cards = [["Total Revenue", null], ...MAIN_CATS.map((c) => [`${c} Revenue`, c])];   // the 5 main cards only
-  $("kpis").innerHTML = cards.map(([label, cat]) => {
-    const v = cat ? k.byCat[cat] : kAll.total;
-    return `<button class="kpi" data-cat="${esc(cat || "")}" title="${esc(money(v))}" style="border-top-color:${cat ? catColor(cat) : "#1E3A8A"}">
+  // cards (user, 2 Dec 2026): Detention & Demurrage, Tank Rent and Maintenance & Repair are baskets of the charge mapping sheet
+  // (replacing the Detention / EXIM / M&R category cards); Lease Revenue stays the Lease category
+  const bsum = (re) => lines.reduce((a, l) => a + (re.test(l.basket || "") ? l.amount : 0), 0);
+  const cards = [["Total Revenue", null], ...KPI_CARDS.map(([label, sel]) => [label, sel])];
+  $("kpis").innerHTML = cards.map(([label, sel]) => {
+    const cat = sel?.cat, v = !sel ? kAll.total : cat ? k.byCat[cat] : bsum(sel.re);
+    return `<button class="kpi" data-cat="${esc(cat || "")}" data-basket="${esc(sel?.basket || "")}" data-label="${esc(label)}" title="${esc(money(v))}" style="border-top-color:${sel ? sel.color : "#1E3A8A"}">
       <div class="lbl">${esc(label)}</div>
       <div class="val">${moneyCr(v)}</div>
-      ${cat ? "" : `<div class="note muted">${allChargesOn() ? "" : `Selected charges ${moneyCr(k.total)}<br>Other charges ${moneyCr(kAll.total - k.total)}<br>`}Gross ${moneyCr(kAll.gross)} · CN ${moneyCr(kAll.credit)}</div>`}</button>`;
+      ${sel ? "" : `<div class="note muted">${allChargesOn() ? "" : `Selected charges ${moneyCr(k.total)}<br>Other charges ${moneyCr(kAll.total - k.total)}<br>`}Gross ${moneyCr(kAll.gross)} · CN ${moneyCr(kAll.credit)}</div>`}</button>`;
   }).join("");
 
   // Only the visible view is drawn (Chart.js can't size a hidden canvas).
@@ -2244,7 +2252,12 @@ $("viewToggle").onclick = (e) => {
   const m = e.target.closest("button")?.dataset.mode;
   if (m && m !== state.mode) { state.mode = m; render(); }
 };
-$("kpis").onclick = (e) => { const b = e.target.closest(".kpi"); if (b) { const c = b.dataset.cat || undefined; openDrill(c ? { title: MAIN_CATS.includes(c) ? `${c} Revenue` : catLabel(c), category: c } : { title: "Total Revenue — all charges", allCharges: true }); } };
+$("kpis").onclick = (e) => {
+  const b = e.target.closest(".kpi"); if (!b) return;
+  const c = b.dataset.cat || undefined, bk = b.dataset.basket || undefined;
+  if (bk) { const sel = KPI_CARDS.find(([, s]) => s.basket === bk)[1]; return openDrill({ title: b.dataset.label, basketRe: sel.re }); }
+  openDrill(c ? { title: b.dataset.label || catLabel(c), category: c } : { title: "Total Revenue — all charges", allCharges: true });
+};
 
 Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
 Chart.defaults.color = "#64748b";
@@ -4617,7 +4630,7 @@ function tlaCompute() {
       if (l[0] < fromD || l[0] > toD) continue;
       const ref = (l[7] || "").toUpperCase(), byRef = !!(ref && M.ref[ref]), lane = byRef ? M.ref[ref] : tripAt(l[0]), r = L(lane), mo = l[0].slice(0, 7);
       add(r, l[1], mo, l[5]);
-      const c = l[1] === "rev" ? M.charge[(l[4] || "").toUpperCase()] || [] : [], det = c[0] === "Detention", rent = /tank rent/i.test(c[1] || "");
+      const c = l[1] === "rev" ? M.charge[(l[4] || "").toUpperCase()] || [] : [], det = /detention/i.test(c[1] || ""), rent = /tank rent/i.test(c[1] || "");
       if (det) add(r, "det", mo, l[5]); if (rent) add(r, "rent", mo, l[5]);
       recs.lines.push({ lane, mo, kind: l[1], date: l[0], c: t.c, v: l[2], no: l[3], ch: l[4], amt: l[5], ref: l[7] || "", via: byRef ? "BL / job" : "Tank's trip", det, rent });
     }
@@ -4637,7 +4650,7 @@ function tlaCompute() {
   }
   for (const l of tu.data.none?.lines || []) if (l[0] >= fromD && l[0] <= toD) {
     const r = L(TU_NONE), mo = l[0].slice(0, 7); add(r, l[1], mo, l[5]);
-    const c = l[1] === "rev" ? M.charge[(l[4] || "").toUpperCase()] || [] : [], det = c[0] === "Detention", rent = /tank rent/i.test(c[1] || "");
+    const c = l[1] === "rev" ? M.charge[(l[4] || "").toUpperCase()] || [] : [], det = /detention/i.test(c[1] || ""), rent = /tank rent/i.test(c[1] || "");
     if (det) add(r, "det", mo, l[5]); if (rent) add(r, "rent", mo, l[5]);
     recs.lines.push({ lane: TU_NONE, mo, kind: l[1], date: l[0], c: "", v: l[2], no: l[3], ch: l[4], amt: l[5], ref: l[7] || "", via: "No tank in SARFD", det, rent });
   }
@@ -4684,7 +4697,7 @@ function renderTla() {
       + cell(b("net", money(net)), pn(net)) + cell(b("net", tlaPpd(ppd)), ppd == null ? "" : pn(ppd)) + cell(b("det", money(g("det")))) + cell(b("rent", money(g("rent"))))
       + cell(mo ? "" : b("dwell", ds && ds.length ? (ds.reduce((a, v) => a + v, 0) / ds.length).toFixed(0) : dash));
   };
-  const head = `<thead><tr><th class="nm">Trade Lane</th><th>Laden Movements</th><th>Tank-Days</th><th>Revenue</th><th>Cost</th><th>Gross Profit</th><th>Profit / Tank-Day</th><th>Detention Revenue</th><th>Tank Rent Revenue</th><th>Avg Depot Days</th></tr></thead>`;
+  const head = `<thead><tr><th class="nm">Trade Lane</th><th>Laden Movements</th><th>Tank-Days</th><th>Revenue</th><th>Cost</th><th>Gross Profit</th><th>Profit / Tank-Day</th><th>Detention &amp; Demurrage</th><th>Tank Rent Revenue</th><th>Avg Depot Days</th></tr></thead>`;
   const laneRow = (r, cls) => {
     const open = tla.open.has(r.name), tags = TLA_OTHER.includes(r.name) ? "" : (best.has(r.name) ? '<span class="tla-tag best">Best</span>' : "") + (worst.has(r.name) ? '<span class="tla-tag worst">Worst</span>' : "")
       + (r.det > r.rent && r.det > 0 ? '<span class="tla-tag det" title="Detention revenue is more than tank rent revenue">Detention &gt; Rent</span>' : "");
@@ -4703,7 +4716,7 @@ function renderTla() {
   $("tlaFoot").innerHTML = "Laden movements = LOADED FULL movements in the months (lane from the POL / POD). A tank's days from one loading to the next belong to that "
     + "loading's lane (sub lease time to Sub-lease, time before a first loading to No lane); tank-days are the Tank Utilisation fleet days. Revenue and cost "
     + "with a BL or job go to its lane; lines without one (lease rent, cleaning, storage, lift on/off …) go to the trip the tank was on at the invoice date. "
-    + "Detention / Tank Rent from the charge mapping sheet (Detention category, Tank Rent basket). Avg depot days = days a tank stayed in the depot after "
+    + "Detention / Tank Rent from the charge mapping sheet baskets (Detention & Demurrage, Tank Rent). Avg depot days = days a tank stayed in the depot after "
     + "a shipment before it moved again (stays that ended in the months). Best / Worst = top and bottom 3 lanes with loadings by the Rank by measure.";
   tlaRecon(T);
   renderTlaDwell(); renderTlaStuck();
@@ -4764,7 +4777,7 @@ $("tlaTable").onclick = (e) => {
 };
 $("tlaDwell").onclick = (e) => { const n = e.target.closest("[data-dk]"); if (n) openTlaDetail({ k: "dwell", key: n.dataset.dk, by: tla.dwellBy, w: n.dataset.dw }); };
 // ---- detail pop-up: the records behind a number
-const TLA_K = { moves: "Laden Movements", days: "Tank-Days", rev: "Revenue", cost: "Cost", net: "Revenue and Cost", det: "Detention Revenue", rent: "Tank Rent Revenue", dwell: "Depot Stays" };
+const TLA_K = { moves: "Laden Movements", days: "Tank-Days", rev: "Revenue", cost: "Cost", net: "Revenue and Cost", det: "Detention & Demurrage", rent: "Tank Rent Revenue", dwell: "Depot Stays" };
 function openTlaDetail(f) { tla.drill = f; tla.drillQ = ""; $("tdSearch").value = ""; $("tlaOverlay").classList.remove("hidden"); renderTlaDetail(); $("tdSearch").focus(); }
 function closeTlaDetail() { $("tlaOverlay").classList.add("hidden"); tla.drill = null; }
 function tlaDetailRows() {
@@ -4833,9 +4846,9 @@ $("tlaXlsx").onclick = () => {
   const lanes = [...C.lanes.values()].sort((a, b) => TLA_OTHER.includes(a.name) - TLA_OTHER.includes(b.name) || b.net - a.net);
   const r2 = (v) => Math.round(v * 100) / 100;
   const laneRows = lanes.flatMap((r) => [{ "Trade Lane": r.name, Month: "All", "Laden Movements": r.moves, "Tank-Days": r.days, Revenue: r2(r.rev), Cost: r2(r.cost), "Gross Profit": r2(r.net),
-      "Profit per Tank-Day": r.ppd == null ? "" : r2(r.ppd), "Detention Revenue": r2(r.det), "Tank Rent Revenue": r2(r.rent) },
+      "Profit per Tank-Day": r.ppd == null ? "" : r2(r.ppd), "Detention & Demurrage": r2(r.det), "Tank Rent Revenue": r2(r.rent) },
     ...C.ms.map((mo) => { const n = r.m.rev[mo] - r.m.cost[mo]; return { "Trade Lane": r.name, Month: monthLabel(mo), "Laden Movements": r.m.moves[mo], "Tank-Days": r.m.days[mo], Revenue: r2(r.m.rev[mo]), Cost: r2(r.m.cost[mo]),
-      "Gross Profit": r2(n), "Profit per Tank-Day": r.m.days[mo] ? r2(n / r.m.days[mo]) : "", "Detention Revenue": r2(r.m.det[mo]), "Tank Rent Revenue": r2(r.m.rent[mo]) }; })]);
+      "Gross Profit": r2(n), "Profit per Tank-Day": r.m.days[mo] ? r2(n / r.m.days[mo]) : "", "Detention & Demurrage": r2(r.m.det[mo]), "Tank Rent Revenue": r2(r.m.rent[mo]) }; })]);
   const d = (v) => (v ? new Date(v + "T00:00") : "");
   const stays = C.stays.filter((s) => !s.to || (s.to >= C.fromD && s.to <= C.toD)).map((s) => ({ Tank: s.c, Depot: s.depot, Country: tla.map.depot[locKey(s.depot)] || "", "Lane of the Shipment": s.lane,
     "Into Depot": d(s.from), "Moved Out": d(s.to), "Next Movement": s.next, Days: s.days, Status: s.to ? "Ended" : "In depot now" }));
