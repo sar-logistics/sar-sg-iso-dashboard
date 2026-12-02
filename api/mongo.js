@@ -966,7 +966,9 @@ const finCo = (name) => (name === OLD_COMPANY ? "old" : "global");
 const AR_VOUCHERS = ["PSI", "SLI", "SDI", "MRI"];
 const AP_VOUCHERS = ["PI", "PICI", "GP", "SDPI"];
 const SETTLEMENTS = ["BANK RECEIPT", "BANK PAYMENT", "JOURNAL VOUCHER", "CONTRA VOUCHER", "Principle Credit Note"];
-const FIN_SNAPSHOT_ID = "finance-v5";
+const FIN_SNAPSHOT_ID = "finance-v6";
+// SAR Global invoices whose payment was received in SAR LOGISOLUTIONS PTE. LTD. (not in SARFD): shown as settled (user, 2 Dec 2026)
+const PAID_IN_OLD_COMPANY = new Set(["SISARSN2600015", "SISARSN2600080", "SISARSN2600094", "SISARSN2600149"]);   // Worldwide Logistics Co., Ltd
 
 async function buildFinance(db, lastSync, parties) {
   const [heads, allocs, onAcc] = await Promise.all([
@@ -1008,7 +1010,7 @@ async function buildFinance(db, lastSync, parties) {
     const doc = { co: finCo(h.companyName), side: ar ? "ar" : "ap", party: parties.name("agent", h.billingPartyName) || "(No party)", invoiceNo: s(h.invoiceNo), ref: ar ? s(h.invoiceNo) : s(h.vendorInvoiceNo) || s(h.invoiceNo),
                   date, due, creditPeriod: Number(h.creditPeriod) || 0, voucher: h.voucherCode, currency: s(h.currencyCode) || "USD", amount, adjusted: 0,
                   bl: s(h.blNo), job: s(h.jobNo) };
-    if (ar) { doc.adjusted = Math.min(amount, settled.get(key(h.invoiceNo)) || 0); docs.push(doc); }
+    if (ar) { doc.adjusted = PAID_IN_OLD_COMPANY.has(key(h.invoiceNo)) ? amount : Math.min(amount, settled.get(key(h.invoiceNo)) || 0); docs.push(doc); }
     else { const k = key(h.vendorInvoiceNo) || key(h.invoiceNo); if (!apGroups.has(k)) apGroups.set(k, []); apGroups.get(k).push(doc); }
   }
   for (const [k, group] of apGroups) {
