@@ -1525,6 +1525,7 @@
     <div class="head">
       <div><h3 id="mvTitle"></h3><div class="foot" id="mvSub"></div></div>
       <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn hidden" id="mvBack">‹ Back to the list</button>
         <button class="btn" id="mvXlsx">Export to Excel</button>
         <button class="btn" id="mvClose" aria-label="Close">✕</button>
       </div>
@@ -1742,6 +1743,30 @@ function trendTable(lines, key, buckets, g) {
     totals.cells[b] = (totals.cells[b] || 0) + l.amount; totals.total += l.amount;
   }
   return { rows: [...m.values()].sort((a, b) => b.total - a.total), totals };
+}
+// BL -> { lane, port, shipper } from any invoice line (not only the period's or the ticked charges); rebuilt when the data reloads
+let blWhereCache = { lines: null, map: null };
+function blWhere() {
+  if (blWhereCache.lines === state.lines) return blWhereCache.map;
+  const m = new Map();
+  for (const l of state.lines) {
+    if (!l.blNo || !l.lane) continue;
+    const k = l.blNo.toUpperCase(), w = m.get(k);
+    if (!w) { if (laneOf(l)) m.set(k, { lane: laneOf(l), port: l.lane, shipper: l.shipper || "" }); }
+    else if (!w.shipper && l.shipper) w.shipper = l.shipper;
+  }
+  blWhereCache = { lines: state.lines, map: m };
+  return m;
+}
+// BLs of a trade lane (and port pair) loaded in the period: [{ bl, d (loading date), tanks, port, shipper }]
+function laneMoves(lane, port) {
+  const out = [];
+  for (const [bl, w] of blWhere()) {
+    if (w.lane !== lane || (port !== undefined && w.port !== port)) continue;
+    const d = state.blLoaded?.[bl]; if (!d || d < state.from || d > state.to) continue;
+    const tanks = blTankList(bl); if (tanks.length) out.push({ bl, d, tanks, port: w.port, shipper: w.shipper });
+  }
+  return out;
 }
 // tank numbers on a BL (SARFD tblBL); older API builds sent only the count
 const blTankList = (bl) => { const v = state.blTanks?.[String(bl).toUpperCase()]; return Array.isArray(v) ? v : []; };
@@ -2328,14 +2353,10 @@ function renderTable() {
   const portsOf = (lane) => trendTable(inPeriod().filter((l) => laneOf(l) === lane), (l) => l.lane || "(No POL / POD)", buckets, gr).rows;
   // Tank Movements row (user, 2 Dec 2026): tanks on the lane's / port pair's invoiced BLs (SARFD tblBL), counted in the month
   // they were loaded (first LOADED FULL on the export BL, else the BL date)
-  const blWhere = new Map();   // BL -> { lane, port } from any invoice line (not only the period's or the ticked charges)
-  if (!isAgent) for (const l of state.lines) { if (!l.blNo || !l.lane) continue; const k = l.blNo.toUpperCase(); if (!blWhere.has(k) && laneOf(l)) blWhere.set(k, { lane: laneOf(l), port: l.lane }); }
   const moveStats = (lane, port) => {
     const tanks = { cells: {}, total: 0 }, ships = { cells: {}, total: 0 };
-    for (const [bl, w] of blWhere) {
-      if (w.lane !== lane || (port !== undefined && w.port !== port)) continue;
-      const d = state.blLoaded?.[bl]; if (!d || d < state.from || d > state.to) continue;
-      const b = bucketKey(d, gr), n = blTankList(bl).length;
+    for (const m of laneMoves(lane, port)) {
+      const b = bucketKey(m.d, gr), n = m.tanks.length;
       tanks.cells[b] = (tanks.cells[b] || 0) + n; tanks.total += n; ships.cells[b] = (ships.cells[b] || 0) + 1; ships.total++;
     }
     return { tanks, ships };
@@ -2369,9 +2390,9 @@ function renderTable() {
   const gtFirst = true;
   const row = (cells, total, mk) => { const gt = mk(total, "").replace("<td>", '<td class="gt">');
     return (gtFirst ? gt : "") + buckets.map((b) => mk(cells[b], b)).join("") + (gtFirst ? "" : mk(total, "")); };
-  const mcell = (v) => `<td>${v ? n0(v) : '<span class="dash">–</span>'}</td>`;
-  const metricRows = (ms, cls) => [["Tank Movements", ms.tanks]].map(([label, m]) =>   // Shipments (BLs) row removed (user, 2 Dec 2026)
-    `<tr class="lmet ${cls}"><td class="name">${label}</td>${row(m.cells, m.total, (v) => mcell(v))}</tr>`).join("");
+  // Tank Movements numbers open the tanks behind them (user, 2 Dec 2026)
+  const metricRows = (ms, cls, lane, port) => [["Tank Movements", ms.tanks]].map(([label, m]) =>   // Shipments (BLs) row removed (user, 2 Dec 2026)
+    `<tr class="lmet ${cls}"><td class="name">${label}</td>${row(m.cells, m.total, (v, b) => `<td>${v ? `<button class="num" data-mvl="${esc(lane)}"${port !== undefined ? ` data-mvp="${esc(port)}"` : ""} data-b="${b ?? ""}">${n0(v)}</button>` : '<span class="dash">–</span>'}</td>`)}</tr>`).join("");
   $("detailTable").className = "lanes";   // name + Grand Total columns frozen (Agent Detail and Trade Lane Detail)
   $("detailTable").innerHTML =
     `<thead><tr><th>${dim}</th>${gtFirst ? '<th class="gt">Grand Total</th>' : ""}${buckets.map((b) => `<th>${bucketLabel(b, gr)}</th>`).join("")}${gtFirst ? "" : "<th>Total</th>"}</tr></thead>
@@ -2379,14 +2400,14 @@ function renderTable() {
        const canOpen = !isAgent && !r.others && r.name !== NO_LANE, open = canOpen && (!!q || state.lanesOpen.has(r.name));
        const tg = canOpen ? `<button class="tg" data-ln="${esc(r.name)}" aria-expanded="${open}">${open ? "−" : "+"}</button>` : "";
        let html = `<tr class="${r.others || r.name === NO_LANE ? "recon" : canOpen ? "lane0" : ""}"><td class="name" title="${esc(r.name)}">${tg}${esc(r.name)}</td>${row(r.cells, r.total, (v, b) => cell(v, rowName(r), b))}</tr>`;
-       if (open) html += metricRows(moveStats(r.name), "lm1");
+       if (open) html += metricRows(moveStats(r.name), "lm1", r.name);
        if (open) for (const p of portsOf(r.name)) {
          const pc = (v, b) => `<td>${v ? `<button class="num${v < 0 ? " neg" : ""}" data-n="${esc(r.name)}" data-p="${esc(p.name)}" data-b="${b ?? ""}">${money(v)}</button>` : '<span class="dash">–</span>'}</td>`;
          const ms = moveStats(r.name, p.name), tk = ms.tanks.total, tkTxt = tk ? ` (${n0(tk)} tank${tk === 1 ? "" : "s"} loaded in the period)` : "";
          const pk = r.name + "|" + p.name, pOpenable = p.name !== "(No POL / POD)", pOpen = pOpenable && state.portsOpen.has(pk);
          const ptg = pOpenable ? `<button class="tg" data-pt="${esc(pk)}" aria-expanded="${pOpen}" aria-label="${pOpen ? "Hide" : "Show"} the BLs">${pOpen ? "−" : "+"}</button>` : "";
          html += `<tr class="lane1"><td class="name" title="${esc(p.name + tkTxt)}">${ptg}${esc(p.name)}${tk ? `<span class="tk-n">${n0(tk)} tank${tk === 1 ? "" : "s"}</span>` : ""}</td>${row(p.cells, p.total, pc)}</tr>`;
-         if (pOpen) html += metricRows(ms, "lm2");
+         if (pOpen) html += metricRows(ms, "lm2", r.name, p.name);
          if (pOpen) for (const bl of blsOf(r.name, p.name)) {
            const tanks = bl.name === "(No BL)" ? [] : blTankList(bl.name);
            const bc = (v, b) => `<td>${v ? `<button class="num${v < 0 ? " neg" : ""}" data-n="${esc(r.name)}" data-p="${esc(p.name)}" data-bl="${esc(bl.name)}" data-b="${b ?? ""}">${money(v)}</button>` : '<span class="dash">–</span>'}</td>`;
@@ -2406,6 +2427,8 @@ $("detailTable").onclick = (e) => {
   if (ln) { const k = ln.dataset.ln; state.lanesOpen.has(k) ? state.lanesOpen.delete(k) : state.lanesOpen.add(k); return renderTable(); }
   const pt = e.target.closest("[data-pt]");
   if (pt) { const k = pt.dataset.pt; state.portsOpen.has(k) ? state.portsOpen.delete(k) : state.portsOpen.add(k); return renderTable(); }
+  const mvb = e.target.closest("[data-mvl]");
+  if (mvb) { const { mvl, mvp, b: bk } = mvb.dataset; return openTankMoves(mvl, mvp, bk || null); }
   const blt = e.target.closest("[data-blt]");
   if (blt) return openBlMoves(blt.dataset.blt, blt.dataset.sh || "");
   const b = e.target.closest("button.num"); if (!b) return;
@@ -2718,8 +2741,29 @@ $("sCsv").onclick = () => {
 
 // ============================================================ drill-down modal
 // ---- BL movements pop-up (Trade Lane Detail → POL → POD → BL → "n tanks"): SARFD tblContainerMovement for the BL
-const mv = { bl: null, shipper: "", rows: null, cache: new Map() };
-async function openBlMoves(bl, shipper) {
+const mv = { bl: null, shipper: "", rows: null, cache: new Map(), list: null };
+// Tank Movements number → the tanks loaded on the lane / port pair in that period, one row per BL (click a BL for its movements)
+function openTankMoves(lane, port, bucket) {
+  const gr = g();
+  let ms = laneMoves(lane, port);
+  if (bucket) ms = ms.filter((m) => bucketKey(m.d, gr) === bucket);
+  ms.sort((a, b) => b.d.localeCompare(a.d) || a.bl.localeCompare(b.bl));
+  mv.list = { title: `${port || lane} › Tank Movements${bucket ? ` — ${bucketLabel(bucket, gr)}` : ""}`, rows: ms, showPort: port === undefined };
+  mv.bl = null; $("mvOverlay").classList.remove("hidden"); renderTankMoves();
+}
+function renderTankMoves() {
+  const L = mv.list, n = L.rows.reduce((s, m) => s + m.tanks.length, 0);
+  $("mvTitle").textContent = L.title; $("mvBack").classList.add("hidden");
+  $("mvSub").textContent = `${n0(n)} tank${n === 1 ? "" : "s"} on ${n0(L.rows.length)} BL${L.rows.length === 1 ? "" : "s"} · by loading date · click a BL for its movements`;
+  $("mvTable").innerHTML = `<thead><tr><th>Loaded</th><th>BL No</th>${L.showPort ? "<th>POL → POD</th>" : ""}<th>Shipper</th><th class="amt">Tanks</th><th>Tank Numbers</th></tr></thead><tbody>`
+    + (L.rows.map((m) => `<tr><td>${shortDate(m.d)}</td><td class="mono"><button class="charge-link" data-mvbl="${esc(m.bl)}" data-sh="${esc(m.shipper)}">${esc(m.bl)}</button></td>`
+      + `${L.showPort ? `<td>${esc(m.port)}</td>` : ""}<td>${esc(m.shipper) || '<span class="dash">—</span>'}</td><td class="amt mono">${n0(m.tanks.length)}</td>`
+      + `<td class="mono" style="white-space:normal">${m.tanks.map(esc).join(", ")}</td></tr>`).join("")
+      || `<tr><td colspan="${L.showPort ? 6 : 5}" class="blank">No tanks</td></tr>`) + "</tbody>";
+}
+$("mvTable").addEventListener("click", (e) => { const b = e.target.closest("[data-mvbl]"); if (b) openBlMoves(b.dataset.mvbl, b.dataset.sh || "", true); });
+async function openBlMoves(bl, shipper, fromList = false) {
+  if (!fromList) mv.list = null;
   Object.assign(mv, { bl, shipper, rows: mv.cache.get(bl) || null, err: "" });
   $("mvOverlay").classList.remove("hidden"); renderBlMoves();
   if (mv.rows) return;
@@ -2728,7 +2772,7 @@ async function openBlMoves(bl, shipper) {
 }
 function renderBlMoves() {
   const tanks = blTankList(mv.bl), rows = mv.rows || [];
-  $("mvTitle").textContent = `${mv.bl} › Movements`;
+  $("mvTitle").textContent = `${mv.bl} › Movements`; $("mvBack").classList.toggle("hidden", !mv.list);
   const fmt = (d) => (d ? `${shortDate(d.slice(0, 10))}${d.slice(11, 16) !== "00:00" ? " " + d.slice(11, 16) : ""}` : "—");
   const byTank = new Map(tanks.map((c) => [c, []]));
   for (const r of rows) { if (!byTank.has(r[0])) byTank.set(r[0], []); byTank.get(r[0]).push(r); }
@@ -2746,10 +2790,15 @@ function renderBlMoves() {
   }
   $("mvTable").innerHTML = head + `<tbody>${body || '<tr><td colspan="5" class="blank">No movements</td></tr>'}</tbody>`;
 }
-function closeBlMoves() { $("mvOverlay").classList.add("hidden"); mv.bl = null; }
+function closeBlMoves() { $("mvOverlay").classList.add("hidden"); mv.bl = null; mv.list = null; }
+$("mvBack").onclick = () => { mv.bl = null; renderTankMoves(); };
 $("mvClose").onclick = closeBlMoves;
 $("mvOverlay").onclick = (e) => { if (e.target === $("mvOverlay")) closeBlMoves(); };
 $("mvXlsx").onclick = () => {
+  if (!mv.bl && mv.list) {
+    const rows = mv.list.rows.flatMap((m) => m.tanks.map((c) => ({ Loaded: new Date(m.d + "T00:00"), "BL No": m.bl, "POL → POD": m.port, Shipper: m.shipper, Tank: c })));
+    return writeXlsx(`SAR_tank_movements_${todayIso()}.xlsx`, [["Tank Movements", rows, [14, 20, 30, 36, 14], 0]]);
+  }
   if (!mv.rows) return;
   const rows = mv.rows.map((m) => ({ "BL No": mv.bl, Tank: m[0], "Date": m[2] ? new Date(m[2] + "Z") : "", Activity: m[1], From: m[3], To: m[4], Vessel: m[5], Voyage: m[6] }));
   writeXlsx(`SAR_BL_${mv.bl}_movements_${todayIso()}.xlsx`, [["Movements", rows, [20, 14, 16, 32, 22, 22, 22, 10], 2]]);
@@ -2789,7 +2838,7 @@ $("mClose").onclick = closeDrill;
 $("overlay").onclick = (e) => { if (e.target === $("overlay")) closeDrill(); };
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (mv.bl) closeBlMoves(); else if (fin.drill) closeFinDocs(); else if (tu.drill) closeTank(); else if (quo.drill) closeQuotes(); else if (dep.drill) closeBls(); else if (mr.drill) closeTanks(); else if (state.drill) closeDrill(); else if (sum.charge) closeChargeBreakdown();
+  if (mv.bl || mv.list) closeBlMoves(); else if (fin.drill) closeFinDocs(); else if (tu.drill) closeTank(); else if (quo.drill) closeQuotes(); else if (dep.drill) closeBls(); else if (mr.drill) closeTanks(); else if (state.drill) closeDrill(); else if (sum.charge) closeChargeBreakdown();
   else for (const id of ["userModal", "importModal"]) closeModal(id);
 });
 $("mCsv").onclick = () => {
