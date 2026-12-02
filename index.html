@@ -2322,7 +2322,7 @@ function renderTable() {
   $("detailTable").className = "lanes";   // name + Grand Total columns frozen (Agent Detail and Trade Lane Detail)
   $("detailTable").innerHTML =
     `<thead><tr><th>${dim}</th>${gtFirst ? '<th class="gt">Grand Total</th>' : ""}${buckets.map((b) => `<th>${bucketLabel(b, gr)}</th>`).join("")}${gtFirst ? "" : "<th>Total</th>"}</tr></thead>
-     <tbody>${shown.length ? `<tr class="ltot"><td class="name">TOTAL${q ? "" : " = Total Revenue"}</td>${row(totals.cells, totals.total, (v, b) => cell(v, "", b))}</tr>` : ""}${shown.map((r) => {
+     <tbody>${shown.length ? `<tr class="ltot"><td class="name">${q ? "Total" : "Total Revenue"}</td>${row(totals.cells, totals.total, (v, b) => cell(v, "", b))}</tr>` : ""}${shown.map((r) => {
        const canOpen = !isAgent && !r.others && r.name !== NO_LANE, open = canOpen && (!!q || state.lanesOpen.has(r.name));
        const tg = canOpen ? `<button class="tg" data-ln="${esc(r.name)}" aria-expanded="${open}">${open ? "−" : "+"}</button>` : "";
        let html = `<tr class="${r.others || r.name === NO_LANE ? "recon" : canOpen ? "lane0" : ""}"><td class="name" title="${esc(r.name)}">${tg}${esc(r.name)}</td>${row(r.cells, r.total, (v, b) => cell(v, rowName(r), b))}</tr>`;
