@@ -875,7 +875,10 @@
     <div class="ph-controls">
       <label class="f">From <select id="tlaFrom" aria-label="TradeLane analysis from month"></select></label>
       <label class="f">To <select id="tlaTo" aria-label="TradeLane analysis to month"></select></label>
-      <label class="f">Rank by <select id="tlaRank" aria-label="Rank lanes by">
+      <div class="view-toggle" id="tlaView" role="group" aria-label="TradeLane report">
+        <button data-v="lanes">Trade Lanes</button><button data-v="dwell">Depot Days</button><button data-v="stuck">Stuck Tanks</button>
+      </div>
+      <label class="f" id="tlaRankBox">Rank by <select id="tlaRank" aria-label="Rank lanes by">
         <option value="net">Gross Profit</option><option value="ppd">Profit per tank-day</option><option value="rev">Revenue</option><option value="moves">Movements</option>
       </select></label>
     </div>
@@ -1305,7 +1308,7 @@
 <main id="tlaPage" class="hidden">
   <div class="alert hidden" id="tlaErr" role="alert"></div>
   <div class="kpis tla-kpis" id="tlaKpis"></div>
-  <section class="card panel">
+  <section class="card panel" id="tlaSecLanes">
     <div class="tools" style="justify-content:space-between">
       <div><h2>Trade Lanes</h2><p class="sub" style="margin-bottom:0" id="tlaLaneSub"></p></div>
     </div>
@@ -1313,14 +1316,14 @@
     <div class="tla-recon" id="tlaRecon"></div>
     <p class="foot" style="margin:10px 0 0" id="tlaFoot"></p>
   </section>
-  <section class="card panel">
+  <section class="card panel hidden" id="tlaSecDwell">
     <div class="tools" style="justify-content:space-between">
       <div><h2>Depot Days After a Shipment</h2><p class="sub" style="margin-bottom:0" id="tlaDwellSub"></p></div>
       <div class="view-toggle" id="tlaDwellBy" role="group" aria-label="Depot days by"><button data-by="lane">By Lane</button><button data-by="depot">By Depot</button></div>
     </div>
     <div class="tbl-wrap" style="max-height:520px"><table class="quo-sum tla-table tla-dwell" id="tlaDwell"></table></div>
   </section>
-  <section class="card panel">
+  <section class="card panel hidden" id="tlaSecStuck">
     <div class="tools" style="justify-content:space-between">
       <div><h2>Tanks Stuck Now</h2><p class="sub" style="margin-bottom:0" id="tlaStuckSub"></p></div>
       <div class="tools" style="margin:0">
@@ -4553,7 +4556,7 @@ const TLA_SUB = "Sub-lease", TLA_NOL = "No lane (empty / before first loading)",
 const TLA_OTHER = [TLA_SUB, TLA_NOL, TLA_UNK, TU_NONE];
 const TLA_DEPOT_IN = new Set(["EMPTY RECEIVED FROM CONSIGNEE", "PORT TO DEPOT EMPTY", "DEPOT EMPTY IN", "EMPTY RETURN BY SHIPPER"]);
 const TLA_IN_DEPOT = new Set([...TLA_DEPOT_IN, "EMPTY AVAILABLE", "SURVEY", "WASHING/ UNDER CLEANING", "UNDER REPAIR", "EMPTY ALLOCATED TO SHIPPER"]);
-const tla = { map: null, from: "2026-01", to: "", rank: "net", dwellBy: "lane", stuckDays: 90, stuckQ: "", open: new Set(), calc: null };
+const tla = { view: store.get("sar.tlaView", "lanes"), map: null, from: "2026-01", to: "", rank: "net", dwellBy: "lane", stuckDays: 90, stuckQ: "", open: new Set(), calc: null };
 async function loadTla(refresh = false) {
   $("tlaErr").classList.add("hidden");
   if (!tla.calc) { $("tlaKpis").innerHTML = '<div class="skel"></div>'.repeat(6); $("tlaSub").textContent = "Loading tanks, movements and lanes…"; }
@@ -4576,6 +4579,16 @@ async function loadTla(refresh = false) {
 $("tlaFrom").onchange = (e) => { tla.from = e.target.value; if (tla.to < tla.from) { tla.to = tla.from; $("tlaTo").value = tla.to; } renderTla(); };
 $("tlaTo").onchange = (e) => { tla.to = e.target.value; if (tla.from > tla.to) { tla.from = tla.to; $("tlaFrom").value = tla.from; } renderTla(); };
 $("tlaRank").onchange = (e) => { tla.rank = e.target.value; renderTla(); };
+// one report at a time (user, 2 Dec 2026): Trade Lanes / Depot Days / Stuck Tanks; the KPI cards stay on top
+function tlaShowView() {
+  if (!["lanes", "dwell", "stuck"].includes(tla.view)) tla.view = "lanes";
+  for (const b of $("tlaView").children) b.setAttribute("aria-pressed", b.dataset.v === tla.view);
+  $("tlaSecLanes").classList.toggle("hidden", tla.view !== "lanes");
+  $("tlaSecDwell").classList.toggle("hidden", tla.view !== "dwell");
+  $("tlaSecStuck").classList.toggle("hidden", tla.view !== "stuck");
+  $("tlaRankBox").classList.toggle("hidden", tla.view !== "lanes");   // Rank by only applies to the lane table
+}
+$("tlaView").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; tla.view = b.dataset.v; store.set("sar.tlaView", tla.view); tlaShowView(); };
 $("tlaDwellBy").onclick = (e) => { const b = e.target.closest("button[data-by]"); if (b) { tla.dwellBy = b.dataset.by; renderTlaDwell(); } };
 $("tlaStuckDays").onchange = (e) => { tla.stuckDays = +e.target.value; renderTlaStuck(); };
 $("tlaStuckQ").oninput = (e) => { tla.stuckQ = e.target.value; renderTlaStuck(); };
@@ -4653,7 +4666,7 @@ function renderTla() {
   const all = [...C.lanes.values()], real = all.filter((r) => !TLA_OTHER.includes(r.name)), other = TLA_OTHER.map((n) => C.lanes.get(n)).filter(Boolean);
   const key = tla.rank, val = (r) => (key === "ppd" ? r.ppd ?? -Infinity : r[key]);
   real.sort((a, b) => val(b) - val(a) || b.rev - a.rev);
-  // best / worst: among lanes with laden movements in the months
+  // best / worst: among lanes with tank movements in the months
   const ranked = real.filter((r) => r.moves > 0), best = new Set(ranked.slice(0, 3).map((r) => r.name)), worst = new Set(ranked.length > 5 ? ranked.slice(-3).map((r) => r.name) : []);
   const tot = (k) => all.reduce((a, r) => a + r[k], 0);
   const T = { moves: tot("moves"), days: tot("days"), rev: tot("rev"), cost: tot("cost"), det: tot("det"), rent: tot("rent") }; T.net = T.rev - T.cost; T.ppd = T.days ? T.net / T.days : null;
@@ -4662,7 +4675,7 @@ function renderTla() {
   const avgDwell = closed.length ? closed.reduce((a, s) => a + s.days, 0) / closed.length : null;
   $("tlaSub").textContent = "";
   const card = (lbl, v, note, color, tip = "") => `<div class="kpi" style="border-top-color:${color};cursor:default"${tip ? ` title="${esc(tip)}"` : ""}><div class="lbl">${lbl}</div><div class="val">${v}</div><div class="note muted">${note}</div></div>`;
-  $("tlaKpis").innerHTML = card("Laden Movements", n0(T.moves), `${n0(ranked.length)} lanes with loadings · ${range}`, "#1E3A8A", "LOADED FULL movements in the months")
+  $("tlaKpis").innerHTML = card("Tank Movements", n0(T.moves), `${n0(ranked.length)} lanes with loadings · ${range}`, "#1E3A8A", "LOADED FULL movements in the months")
     + card("Revenue", tuM(T.rev), range, "#1F8A4C", tuFull(T.rev))
     + card("Cost", tuM(T.cost), range, "#C24A2E", tuFull(T.cost))
     + card("Gross Profit", tuM(T.net), T.rev ? `${((100 * T.net) / T.rev).toFixed(1)}% of revenue` : range, "#2C4E82", tuFull(T.net))
@@ -4683,7 +4696,7 @@ function renderTla() {
       + cell(b("net", money(net)), pn(net)) + cell(b("net", tlaPpd(ppd)), ppd == null ? "" : pn(ppd)) + cell(b("det", money(g("det")))) + cell(b("rent", money(g("rent"))))
       + cell(mo ? "" : b("dwell", ds && ds.length ? (ds.reduce((a, v) => a + v, 0) / ds.length).toFixed(0) : dash));
   };
-  const head = `<thead><tr><th class="nm">Trade Lane</th><th>Laden Movements</th><th>Tank-Days</th><th>Revenue</th><th>Cost</th><th>Gross Profit</th><th>Profit / Tank-Day</th><th>Detention &amp; Demurrage</th><th>Tank Rent Revenue</th><th>Avg Depot Days</th></tr></thead>`;
+  const head = `<thead><tr><th class="nm">Trade Lane</th><th>Tank Movements</th><th>Tank-Days</th><th>Revenue</th><th>Cost</th><th>Gross Profit</th><th>Profit / Tank-Day</th><th>Detention &amp; Demurrage</th><th>Tank Rent Revenue</th><th>Avg Depot Days</th></tr></thead>`;
   const laneRow = (r, cls) => {
     const open = tla.open.has(r.name), tags = TLA_OTHER.includes(r.name) ? "" : (best.has(r.name) ? '<span class="tla-tag best">Best</span>' : "") + (worst.has(r.name) ? '<span class="tla-tag worst">Worst</span>' : "")
       + (r.det > r.rent && r.det > 0 ? '<span class="tla-tag det" title="Detention revenue is more than tank rent revenue">Detention &gt; Rent</span>' : "");
@@ -4699,13 +4712,13 @@ function renderTla() {
     + (other.length ? `<tr class="tla-sec"><td class="nm" colspan="10">Not a trade lane</td></tr>` + other.map((r) => laneRow(r, "tla-other")).join("") : "")
     + "</tbody>";
   $("tlaLaneSub").textContent = `${n0(real.length)} trade lanes · ${range} · ranked by ${$("tlaRank").selectedOptions[0].textContent.toLowerCase()} · + for the months`;
-  $("tlaFoot").innerHTML = "Laden movements = LOADED FULL movements in the months (lane from the POL / POD). A tank's days from one loading to the next belong to that "
+  $("tlaFoot").innerHTML = "Tank movements = LOADED FULL movements in the months (lane from the POL / POD). A tank's days from one loading to the next belong to that "
     + "loading's lane (sub lease time to Sub-lease, time before a first loading to No lane); tank-days are the Tank Utilisation fleet days. Revenue and cost "
     + "with a BL or job go to its lane; lines without one (lease rent, cleaning, storage, lift on/off …) go to the trip the tank was on at the invoice date. "
     + "Detention / Tank Rent from the charge mapping sheet baskets (Detention & Demurrage, Tank Rent). Avg depot days = days a tank stayed in the depot after "
     + "a shipment before it moved again (stays that ended in the months). Best / Worst = top and bottom 3 lanes with loadings by the Rank by measure.";
   tlaRecon(T);
-  renderTlaDwell(); renderTlaStuck();
+  renderTlaDwell(); renderTlaStuck(); tlaShowView();
 }
 // reconciliation with the Tank Utilisation page for the same months (its own code, with no search / filter)
 function tlaRecon(T) {
@@ -4763,7 +4776,7 @@ $("tlaTable").onclick = (e) => {
 };
 $("tlaDwell").onclick = (e) => { const n = e.target.closest("[data-dk]"); if (n) openTlaDetail({ k: "dwell", key: n.dataset.dk, by: tla.dwellBy, w: n.dataset.dw }); };
 // ---- detail pop-up: the records behind a number
-const TLA_K = { moves: "Laden Movements", days: "Tank-Days", rev: "Revenue", cost: "Cost", net: "Revenue and Cost", det: "Detention & Demurrage", rent: "Tank Rent Revenue", dwell: "Depot Stays" };
+const TLA_K = { moves: "Tank Movements", days: "Tank-Days", rev: "Revenue", cost: "Cost", net: "Revenue and Cost", det: "Detention & Demurrage", rent: "Tank Rent Revenue", dwell: "Depot Stays" };
 function openTlaDetail(f) { tla.drill = f; tla.drillQ = ""; $("tdSearch").value = ""; $("tlaOverlay").classList.remove("hidden"); renderTlaDetail(); $("tdSearch").focus(); }
 function closeTlaDetail() { $("tlaOverlay").classList.add("hidden"); tla.drill = null; }
 function tlaDetailRows() {
