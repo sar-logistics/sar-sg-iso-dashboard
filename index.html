@@ -2326,8 +2326,8 @@ function renderTable() {
   const q = state.detailQ.toLowerCase();
   // Trade lanes open into their POL → POD port pairs (+ on a lane); a search also matches port pairs and opens the lane
   const portsOf = (lane) => trendTable(inPeriod().filter((l) => laneOf(l) === lane), (l) => l.lane || "(No POL / POD)", buckets, gr).rows;
-  // Tanks / Shipments rows (user, 2 Dec 2026): the lane's / port pair's invoiced BLs, counted in the month the tanks were
-  // loaded (first LOADED FULL on the export BL, else the BL date); Tanks = tanks on the BL (SARFD tblBL), Shipments = BLs
+  // Tank Movements row (user, 2 Dec 2026): tanks on the lane's / port pair's invoiced BLs (SARFD tblBL), counted in the month
+  // they were loaded (first LOADED FULL on the export BL, else the BL date)
   const blWhere = new Map();   // BL -> { lane, port } from any invoice line (not only the period's or the ticked charges)
   if (!isAgent) for (const l of state.lines) { if (!l.blNo || !l.lane) continue; const k = l.blNo.toUpperCase(); if (!blWhere.has(k) && laneOf(l)) blWhere.set(k, { lane: laneOf(l), port: l.lane }); }
   const moveStats = (lane, port) => {
@@ -2370,7 +2370,7 @@ function renderTable() {
   const row = (cells, total, mk) => { const gt = mk(total, "").replace("<td>", '<td class="gt">');
     return (gtFirst ? gt : "") + buckets.map((b) => mk(cells[b], b)).join("") + (gtFirst ? "" : mk(total, "")); };
   const mcell = (v) => `<td>${v ? n0(v) : '<span class="dash">–</span>'}</td>`;
-  const metricRows = (ms, cls) => [["Tanks", ms.tanks], ["Shipments (BLs)", ms.ships]].map(([label, m]) =>
+  const metricRows = (ms, cls) => [["Tank Movements", ms.tanks]].map(([label, m]) =>   // Shipments (BLs) row removed (user, 2 Dec 2026)
     `<tr class="lmet ${cls}"><td class="name">${label}</td>${row(m.cells, m.total, (v) => mcell(v))}</tr>`).join("");
   $("detailTable").className = "lanes";   // name + Grand Total columns frozen (Agent Detail and Trade Lane Detail)
   $("detailTable").innerHTML =
