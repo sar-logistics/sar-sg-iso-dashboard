@@ -264,6 +264,10 @@
   #detailTable tr.lane1 { background: #FCFDFF; }
   #detailTable tr.lane1 td.name { padding-left: 44px; color: var(--ink-soft); }
   #detailTable tr.lane1 .tg { margin-right: 8px; }
+  #detailTable tr.lmet td { font-size: 12px; color: var(--ink-soft); font-weight: 500; background: #FBFCFE; }
+  #detailTable tr.lmet td.gt { font-weight: 700; color: var(--ink); }
+  #detailTable tr.lmet.lm1 td.name { padding-left: 44px; }
+  #detailTable tr.lmet.lm2 td.name { padding-left: 76px; }
   #detailTable tr.lane2 { background: #F7F9FD; }
   #detailTable tr.lane2 td { font-size: 11.5px; }
   #detailTable tr.lane2 td.name { padding-left: 76px; color: var(--ink-soft); }
@@ -1982,7 +1986,7 @@ async function loadData(withUser) {
     // the Charges filter opens on every charge (the "Default" button still picks the 5 main ones); a refresh keeps
     // the selection, and "all" stays all even when new charges arrive
     const wasAll = !state.lines.length || allChargesOn();
-    state.lines = sales.data.lines; state.lastSync = sales.data.lastSync; state.blTanks = sales.data.blTanks || {};
+    state.lines = sales.data.lines; state.lastSync = sales.data.lastSync; state.blTanks = sales.data.blTanks || {}; state.blLoaded = sales.data.blLoaded || {};
     if (wasAll) state.charges = new Set(allCharges());
     $("dataError").classList.add("hidden");
     showSynced();
@@ -2322,9 +2326,20 @@ function renderTable() {
   const q = state.detailQ.toLowerCase();
   // Trade lanes open into their POL → POD port pairs (+ on a lane); a search also matches port pairs and opens the lane
   const portsOf = (lane) => trendTable(inPeriod().filter((l) => laneOf(l) === lane), (l) => l.lane || "(No POL / POD)", buckets, gr).rows;
-  // tanks moved on a port pair = tanks on its BLs invoiced in the period (SARFD tblBL), each BL counted once (user, 2 Dec 2026)
-  const tanksOf = (lane, port) => { const bls = new Set(inPeriod().filter((l) => laneOf(l) === lane && l.lane === port && l.blNo).map((l) => l.blNo.toUpperCase()));
-    let n = 0; for (const b of bls) n += blTankList(b).length; return n; };
+  // Tanks / Shipments rows (user, 2 Dec 2026): the lane's / port pair's invoiced BLs, counted in the month the tanks were
+  // loaded (first LOADED FULL on the export BL, else the BL date); Tanks = tanks on the BL (SARFD tblBL), Shipments = BLs
+  const blWhere = new Map();   // BL -> { lane, port } from any invoice line (not only the period's or the ticked charges)
+  if (!isAgent) for (const l of state.lines) { if (!l.blNo || !l.lane) continue; const k = l.blNo.toUpperCase(); if (!blWhere.has(k) && laneOf(l)) blWhere.set(k, { lane: laneOf(l), port: l.lane }); }
+  const moveStats = (lane, port) => {
+    const tanks = { cells: {}, total: 0 }, ships = { cells: {}, total: 0 };
+    for (const [bl, w] of blWhere) {
+      if (w.lane !== lane || (port !== undefined && w.port !== port)) continue;
+      const d = state.blLoaded?.[bl]; if (!d || d < state.from || d > state.to) continue;
+      const b = bucketKey(d, gr), n = blTankList(bl).length;
+      tanks.cells[b] = (tanks.cells[b] || 0) + n; tanks.total += n; ships.cells[b] = (ships.cells[b] || 0) + 1; ships.total++;
+    }
+    return { tanks, ships };
+  };
   // BLs inside a POL → POD (+ on the port pair): revenue per period, tank count (click it for the tank numbers)
   const blsOf = (lane, port) => {
     const ls = inPeriod().filter((l) => laneOf(l) === lane && l.lane === port);
@@ -2354,6 +2369,9 @@ function renderTable() {
   const gtFirst = true;
   const row = (cells, total, mk) => { const gt = mk(total, "").replace("<td>", '<td class="gt">');
     return (gtFirst ? gt : "") + buckets.map((b) => mk(cells[b], b)).join("") + (gtFirst ? "" : mk(total, "")); };
+  const mcell = (v) => `<td>${v ? n0(v) : '<span class="dash">–</span>'}</td>`;
+  const metricRows = (ms, cls) => [["Tanks", ms.tanks], ["Shipments (BLs)", ms.ships]].map(([label, m]) =>
+    `<tr class="lmet ${cls}"><td class="name">${label}</td>${row(m.cells, m.total, (v) => mcell(v))}</tr>`).join("");
   $("detailTable").className = "lanes";   // name + Grand Total columns frozen (Agent Detail and Trade Lane Detail)
   $("detailTable").innerHTML =
     `<thead><tr><th>${dim}</th>${gtFirst ? '<th class="gt">Grand Total</th>' : ""}${buckets.map((b) => `<th>${bucketLabel(b, gr)}</th>`).join("")}${gtFirst ? "" : "<th>Total</th>"}</tr></thead>
@@ -2361,12 +2379,14 @@ function renderTable() {
        const canOpen = !isAgent && !r.others && r.name !== NO_LANE, open = canOpen && (!!q || state.lanesOpen.has(r.name));
        const tg = canOpen ? `<button class="tg" data-ln="${esc(r.name)}" aria-expanded="${open}">${open ? "−" : "+"}</button>` : "";
        let html = `<tr class="${r.others || r.name === NO_LANE ? "recon" : canOpen ? "lane0" : ""}"><td class="name" title="${esc(r.name)}">${tg}${esc(r.name)}</td>${row(r.cells, r.total, (v, b) => cell(v, rowName(r), b))}</tr>`;
+       if (open) html += metricRows(moveStats(r.name), "lm1");
        if (open) for (const p of portsOf(r.name)) {
          const pc = (v, b) => `<td>${v ? `<button class="num${v < 0 ? " neg" : ""}" data-n="${esc(r.name)}" data-p="${esc(p.name)}" data-b="${b ?? ""}">${money(v)}</button>` : '<span class="dash">–</span>'}</td>`;
-         const tk = tanksOf(r.name, p.name), tkTxt = tk ? ` (${n0(tk)} tank${tk === 1 ? "" : "s"})` : "";
+         const ms = moveStats(r.name, p.name), tk = ms.tanks.total, tkTxt = tk ? ` (${n0(tk)} tank${tk === 1 ? "" : "s"} loaded in the period)` : "";
          const pk = r.name + "|" + p.name, pOpenable = p.name !== "(No POL / POD)", pOpen = pOpenable && state.portsOpen.has(pk);
          const ptg = pOpenable ? `<button class="tg" data-pt="${esc(pk)}" aria-expanded="${pOpen}" aria-label="${pOpen ? "Hide" : "Show"} the BLs">${pOpen ? "−" : "+"}</button>` : "";
          html += `<tr class="lane1"><td class="name" title="${esc(p.name + tkTxt)}">${ptg}${esc(p.name)}${tk ? `<span class="tk-n">${n0(tk)} tank${tk === 1 ? "" : "s"}</span>` : ""}</td>${row(p.cells, p.total, pc)}</tr>`;
+         if (pOpen) html += metricRows(ms, "lm2");
          if (pOpen) for (const bl of blsOf(r.name, p.name)) {
            const tanks = bl.name === "(No BL)" ? [] : blTankList(bl.name);
            const bc = (v, b) => `<td>${v ? `<button class="num${v < 0 ? " neg" : ""}" data-n="${esc(r.name)}" data-p="${esc(p.name)}" data-bl="${esc(bl.name)}" data-b="${b ?? ""}">${money(v)}</button>` : '<span class="dash">–</span>'}</td>`;
