@@ -875,10 +875,7 @@
     <div class="ph-controls">
       <label class="f">From <select id="tlaFrom" aria-label="TradeLane analysis from month"></select></label>
       <label class="f">To <select id="tlaTo" aria-label="TradeLane analysis to month"></select></label>
-      <div class="view-toggle" id="tlaView" role="group" aria-label="TradeLane report">
-        <button data-v="lanes">Trade Lanes</button><button data-v="dwell">Depot Days</button><button data-v="stuck">Stuck Tanks</button>
-      </div>
-      <label class="f" id="tlaRankBox">Rank by <select id="tlaRank" aria-label="Rank lanes by">
+      <label class="f">Rank by <select id="tlaRank" aria-label="Rank lanes by">
         <option value="net">Gross Profit</option><option value="ppd">Profit per tank-day</option><option value="rev">Revenue</option><option value="moves">Movements</option>
       </select></label>
     </div>
@@ -1308,30 +1305,13 @@
 <main id="tlaPage" class="hidden">
   <div class="alert hidden" id="tlaErr" role="alert"></div>
   <div class="kpis tla-kpis" id="tlaKpis"></div>
-  <section class="card panel" id="tlaSecLanes">
+  <section class="card panel" id="tlaSecLanes">   <!-- Depot Days and Stuck Tanks reports removed (user, 2 Dec 2026) -->
     <div class="tools" style="justify-content:space-between">
       <div><h2>Trade Lanes</h2><p class="sub" style="margin-bottom:0" id="tlaLaneSub"></p></div>
     </div>
     <div class="tbl-wrap" style="max-height:620px"><table class="quo-sum tla-table" id="tlaTable"></table></div>
     <div class="tla-recon" id="tlaRecon"></div>
     <p class="foot" style="margin:10px 0 0" id="tlaFoot"></p>
-  </section>
-  <section class="card panel hidden" id="tlaSecDwell">
-    <div class="tools" style="justify-content:space-between">
-      <div><h2>Depot Days After a Shipment</h2><p class="sub" style="margin-bottom:0" id="tlaDwellSub"></p></div>
-      <div class="view-toggle" id="tlaDwellBy" role="group" aria-label="Depot days by"><button data-by="lane">By Lane</button><button data-by="depot">By Depot</button></div>
-    </div>
-    <div class="tbl-wrap" style="max-height:520px"><table class="quo-sum tla-table tla-dwell" id="tlaDwell"></table></div>
-  </section>
-  <section class="card panel hidden" id="tlaSecStuck">
-    <div class="tools" style="justify-content:space-between">
-      <div><h2>Tanks Stuck Now</h2><p class="sub" style="margin-bottom:0" id="tlaStuckSub"></p></div>
-      <div class="tools" style="margin:0">
-        <label class="f">Longer than <select id="tlaStuckDays" aria-label="Stuck for longer than"><option value="30">30 days</option><option value="60">60 days</option><option value="90" selected>90 days</option><option value="180">180 days</option></select></label>
-        <input class="search" id="tlaStuckQ" placeholder="Search tank, location, lane…">
-      </div>
-    </div>
-    <div class="tbl-wrap" style="max-height:520px"><table class="quo-sum tla-table tla-stuck" id="tlaStuck"></table></div>
   </section>
 </main>
 <main id="tuPage" class="hidden">
@@ -4556,7 +4536,7 @@ const TLA_SUB = "Sub-lease", TLA_NOL = "No lane (empty / before first loading)",
 const TLA_OTHER = [TLA_SUB, TLA_NOL, TLA_UNK, TU_NONE];
 const TLA_DEPOT_IN = new Set(["EMPTY RECEIVED FROM CONSIGNEE", "PORT TO DEPOT EMPTY", "DEPOT EMPTY IN", "EMPTY RETURN BY SHIPPER"]);
 const TLA_IN_DEPOT = new Set([...TLA_DEPOT_IN, "EMPTY AVAILABLE", "SURVEY", "WASHING/ UNDER CLEANING", "UNDER REPAIR", "EMPTY ALLOCATED TO SHIPPER"]);
-const tla = { view: store.get("sar.tlaView", "lanes"), map: null, from: "2026-01", to: "", rank: "net", dwellBy: "lane", stuckDays: 90, stuckQ: "", open: new Set(), calc: null };
+const tla = { map: null, from: "2026-01", to: "", rank: "net", dwellBy: "lane", stuckDays: 90, stuckQ: "", open: new Set(), calc: null };
 async function loadTla(refresh = false) {
   $("tlaErr").classList.add("hidden");
   if (!tla.calc) { $("tlaKpis").innerHTML = '<div class="skel"></div>'.repeat(6); $("tlaSub").textContent = "Loading tanks, movements and lanes…"; }
@@ -4579,19 +4559,6 @@ async function loadTla(refresh = false) {
 $("tlaFrom").onchange = (e) => { tla.from = e.target.value; if (tla.to < tla.from) { tla.to = tla.from; $("tlaTo").value = tla.to; } renderTla(); };
 $("tlaTo").onchange = (e) => { tla.to = e.target.value; if (tla.from > tla.to) { tla.from = tla.to; $("tlaFrom").value = tla.from; } renderTla(); };
 $("tlaRank").onchange = (e) => { tla.rank = e.target.value; renderTla(); };
-// one report at a time (user, 2 Dec 2026): Trade Lanes / Depot Days / Stuck Tanks; the KPI cards stay on top
-function tlaShowView() {
-  if (!["lanes", "dwell", "stuck"].includes(tla.view)) tla.view = "lanes";
-  for (const b of $("tlaView").children) b.setAttribute("aria-pressed", b.dataset.v === tla.view);
-  $("tlaSecLanes").classList.toggle("hidden", tla.view !== "lanes");
-  $("tlaSecDwell").classList.toggle("hidden", tla.view !== "dwell");
-  $("tlaSecStuck").classList.toggle("hidden", tla.view !== "stuck");
-  $("tlaRankBox").classList.toggle("hidden", tla.view !== "lanes");   // Rank by only applies to the lane table
-}
-$("tlaView").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; tla.view = b.dataset.v; store.set("sar.tlaView", tla.view); tlaShowView(); };
-$("tlaDwellBy").onclick = (e) => { const b = e.target.closest("button[data-by]"); if (b) { tla.dwellBy = b.dataset.by; renderTlaDwell(); } };
-$("tlaStuckDays").onchange = (e) => { tla.stuckDays = +e.target.value; renderTlaStuck(); };
-$("tlaStuckQ").oninput = (e) => { tla.stuckQ = e.target.value; renderTlaStuck(); };
 
 function tlaCompute() {
   const M = tla.map, ms = monthsBetween(tla.from, tla.to), fromD = `${tla.from}-01`, toD = tuMonthEnd(tla.to);
@@ -4718,7 +4685,6 @@ function renderTla() {
     + "Detention / Tank Rent from the charge mapping sheet baskets (Detention & Demurrage, Tank Rent). Avg depot days = days a tank stayed in the depot after "
     + "a shipment before it moved again (stays that ended in the months). Best / Worst = top and bottom 3 lanes with loadings by the Rank by measure.";
   tlaRecon(T);
-  renderTlaDwell(); renderTlaStuck(); tlaShowView();
 }
 // reconciliation with the Tank Utilisation page for the same months (its own code, with no search / filter)
 function tlaRecon(T) {
@@ -4736,45 +4702,10 @@ function tlaRecon(T) {
     + `<span>Tank-days <b>${n0(T.days)}</b> vs ${n0(U.days)} ${chk(T.days, U.days)}</span>`;
   tla.recon = { T, U };
 }
-function renderTlaDwell() {
-  const C = tla.calc; if (!C) return;
-  for (const b of $("tlaDwellBy").children) b.setAttribute("aria-pressed", b.dataset.by === tla.dwellBy);
-  const byLane = tla.dwellBy === "lane", dash = '<span class="dash">—</span>', key = (s) => (byLane ? s.lane : s.depot);
-  const g = new Map(), row = (k) => { let r = g.get(k); if (!r) g.set(k, r = { k, ended: [], now: [], country: "" }); return r; };
-  for (const s of C.stays) {
-    if (s.to && s.to >= C.fromD && s.to <= C.toD) row(key(s)).ended.push(s.days);
-    if (!s.to) row(key(s)).now.push(s.days);
-  }
-  const rows = [...g.values()].filter((r) => r.ended.length || r.now.length);
-  for (const r of rows) { r.avg = r.ended.length ? r.ended.reduce((a, v) => a + v, 0) / r.ended.length : null; if (!byLane) r.country = tla.map.depot[locKey(r.k)] || ""; }
-  rows.sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1) || b.now.length - a.now.length);
-  const over = (r) => r.now.filter((d) => d > tla.stuckDays).length;
-  const db = (k, w, txt) => `<button class="num" data-dk="${esc(k)}" data-dw="${w}">${txt}</button>`;
-  $("tlaDwellSub").textContent = `${byLane ? "By the lane of the shipment that brought the tank in" : "By depot"} · stays that ended ${monthLabel(tla.from)} – ${monthLabel(tla.to)}, and tanks in the depot now · longest average first`;
-  $("tlaDwell").innerHTML = `<thead><tr><th class="nm">${byLane ? "Trade Lane" : "Depot"}</th>${byLane ? "" : '<th class="txt">Country</th>'}<th>Stays Ended</th><th>Avg Days</th><th>Median Days</th><th>Longest</th><th>In Depot Now</th><th>Now &gt; ${tla.stuckDays} Days</th></tr></thead><tbody>`
-    + (rows.map((r) => `<tr><td class="nm" title="${esc(r.k)}">${esc(r.k)}</td>${byLane ? "" : `<td class="txt">${esc(r.country) || dash}</td>`}<td>${r.ended.length ? db(r.k, "ended", n0(r.ended.length)) : dash}</td>`
-      + `<td>${r.avg == null ? dash : db(r.k, "ended", r.avg.toFixed(0))}</td><td>${r.ended.length ? db(r.k, "ended", tlaMedian(r.ended).toFixed(0)) : dash}</td><td>${r.ended.length ? db(r.k, "ended", n0(Math.max(...r.ended))) : dash}</td>`
-      + `<td>${r.now.length ? db(r.k, "now", n0(r.now.length)) : dash}</td><td${over(r) ? ' class="neg"' : ""}>${over(r) ? db(r.k, "over", n0(over(r))) : dash}</td></tr>`).join("")
-      || `<tr><td colspan="8" class="blank">No depot stays</td></tr>`) + "</tbody>";
-}
-function renderTlaStuck() {
-  const C = tla.calc; if (!C) return;
-  const q = tla.stuckQ.trim().toLowerCase();
-  const list = [...C.stays.filter((s) => !s.to).map((s) => ({ ...s, status: "In depot" })), ...C.stuckConsignee]
-    .filter((s) => s.days > tla.stuckDays && (!q || [s.c, s.depot, s.lane, s.status].some((v) => (v || "").toLowerCase().includes(q))))
-    .sort((a, b) => b.days - a.days);
-  const nDepot = list.filter((s) => s.status === "In depot").length;
-  $("tlaStuckSub").textContent = `${n0(list.length)} tanks idle for more than ${tla.stuckDays} days right now · ${n0(nDepot)} in a depot, ${n0(list.length - nDepot)} with a consignee · longest first`;
-  $("tlaStuck").innerHTML = `<thead><tr><th class="nm">Tank</th><th class="txt">Status</th><th class="txt">Location</th><th class="txt">Lane of the Last Shipment</th><th class="txt">Since</th><th>Days</th><th class="txt">Lessor</th></tr></thead><tbody>`
-    + (list.slice(0, 1000).map((s) => `<tr><td class="nm mono">${esc(s.c)}</td><td class="txt">${s.status}</td><td class="txt">${esc(s.depot)}</td><td class="txt">${esc(s.lane)}</td>`
-      + `<td class="txt">${shortDate(s.from)}</td><td class="${s.days > 180 ? "neg" : ""}">${n0(s.days)}</td><td class="txt">${esc(s.lessor || "") || '<span class="dash">—</span>'}</td></tr>`).join("")
-      || `<tr><td colspan="7" class="blank">No tanks idle that long</td></tr>`) + "</tbody>";
-}
 $("tlaTable").onclick = (e) => {
   const b = e.target.closest("[data-tla]"); if (b) { const k = b.dataset.tla; tla.open.has(k) ? tla.open.delete(k) : tla.open.add(k); return renderTla(); }
   const n = e.target.closest("[data-tk]"); if (n) openTlaDetail({ k: n.dataset.tk, lane: n.dataset.tl, mo: n.dataset.tm });
 };
-$("tlaDwell").onclick = (e) => { const n = e.target.closest("[data-dk]"); if (n) openTlaDetail({ k: "dwell", key: n.dataset.dk, by: tla.dwellBy, w: n.dataset.dw }); };
 // ---- detail pop-up: the records behind a number
 const TLA_K = { moves: "Tank Movements", days: "Tank-Days", rev: "Revenue", cost: "Cost", net: "Revenue and Cost", det: "Detention & Demurrage", rent: "Tank Rent Revenue", dwell: "Depot Stays" };
 function openTlaDetail(f) { tla.drill = f; tla.drillQ = ""; $("tdSearch").value = ""; $("tlaOverlay").classList.remove("hidden"); renderTlaDetail(); $("tdSearch").focus(); }
