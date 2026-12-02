@@ -514,7 +514,10 @@
   .fin-table tr.fgt td, .fin-table tr.fgt td.gt, .fin-table tr.fgt td.due { background: var(--grand); font-weight: 700; font-size: 13px; border-bottom: 2px solid #C7DAF3; }
   .fin-table tr.fgrp td, .fin-table tr.fgrp td.gt, .fin-table tr.fgrp td.due { background: #EEF2FA; font-weight: 700; color: var(--ink); border-top: 1px solid #C7DAF3; }
   .fin-table tr.fgrp td.txt { text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
-  .fin-table tr.fin-ic td.party { padding-left: 20px; }
+  .fin-table tr.fin-ic td.party { padding-left: 34px; }
+  .fin-table .grp-tog { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px;
+    border: 1px solid #9DB3DA; border-radius: 4px; background: #fff; color: var(--ink); font: 700 13px/1 "Plus Jakarta Sans", sans-serif; cursor: pointer; padding: 0; }
+  .fin-table .grp-tog:hover { background: #DCE5F7; }
   .fin-table td.rem { width: 100%; min-width: 90px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-soft); font-size: 12px; }
   .fin-table .neg, .fin-table .neg .num { color: var(--ink); }
   .fin-table th.acc, .fin-table td.acc { background: #F7F3FC; }
@@ -4059,7 +4062,8 @@ const FIN_INTERCO = new Set(["SAR Logisolutions USA LLC", "SAR Transport Systems
   "RTW Logistics Inc", "SAR Logistics LLC", "SAR Global Logistics (Thailand) Ltd.", "Queentainer Co. Ltd.", "PT SAR Global Supply Chain Indonesia",
   "PT RTW Global Supply Chain Indonesia", "SAR Canada"].map((n) => n.trim().toUpperCase()));
 const finIsIc = (party) => FIN_INTERCO.has((party || "").trim().toUpperCase());
-const FIN_GROUPS = [["ic", "Intercompany Customers"], ["cu", "Customers"]];
+const FIN_GROUPS = [["cu", "Customers"], ["ic", "Intercompany Customers"]];   // Intercompany last (user, 2 Dec 2026)
+const finGrpOpen = new Set();   // groups expanded with the + button (collapsed by default)
 const finGroupOf = (party) => (finIsIc(party) ? "ic" : "cu");
 
 async function loadFin() {
@@ -4141,8 +4145,9 @@ function renderFin() {
       const st = { total: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) };
       for (const r of rs) { for (const [k] of FIN_AGES) st[k] += r[k]; st.total += r.total; }
       const gcell = (v, age, cls) => cell(v, "", age, cls).replace('class="num"', `class="num" data-grp="${g}"`);
-      return `<tr class="fgrp"><td class="txt">${label} (${n0(rs.length)})</td>${gcell(st.total, "", "gt")}${FIN_COLS.map(([k]) => k === "due" ? gcell(finDue(st), k, "due") : gcell(st[k], k, "")).join("")}</tr>`
-        + rs.map((r) => prow(r, "fin-ic")).join("");
+      const open = finGrpOpen.has(g);
+      return `<tr class="fgrp"><td class="txt"><button class="grp-tog" data-tog="${g}" aria-expanded="${open}" aria-label="${open ? "Collapse" : "Expand"} ${label}" title="${open ? "Collapse" : "Expand"}">${open ? "−" : "+"}</button>${label} (${n0(rs.length)})</td>${gcell(st.total, "", "gt")}${FIN_COLS.map(([k]) => k === "due" ? gcell(finDue(st), k, "due") : gcell(st[k], k, "")).join("")}</tr>`
+        + (open ? rs.map((r) => prow(r, "fin-ic")).join("") : "");
     }).join("");
   } else body = rows.map((r) => prow(r)).join("");
   $("finTable").innerHTML = `<thead><tr><th class="txt">${S.party}</th><th class="gt">Grand Total</th>${FIN_COLS.map(([k, l]) => `<th${k === "due" ? ' class="due"' : ""}>${l}</th>`).join("")}</tr></thead>
@@ -4158,6 +4163,7 @@ async function saveFinNote(party, fields) {
 const saveRemark = (party, remark) => saveFinNote(party, { remark });
 const saveAcc = (party, raw) => saveFinNote(party, { onAccount: raw === "" ? null : Math.abs(Number(raw)) });
 $("finTable").onclick = (e) => {
+  const tg = e.target.closest("[data-tog]"); if (tg) { const g = tg.dataset.tog; finGrpOpen.has(g) ? finGrpOpen.delete(g) : finGrpOpen.add(g); return renderFin(); }
   const ed = e.target.closest("[data-edit]"); if (ed) { fin.editingAcc = null; fin.editing = ed.dataset.edit; return renderFin(); }
   const ea = e.target.closest("[data-edit-acc]"); if (ea) { fin.editing = null; fin.editingAcc = ea.dataset.editAcc; return renderFin(); }
   const ac = e.target.closest("[data-acc-p]"); if (ac) return openAccDetail(ac.dataset.accP);
@@ -4195,7 +4201,7 @@ $("finKpis").onclick = (e) => {
 $("finXlsx").onclick = () => {
   const S = FIN_SIDES[fin.side], rows = finRows();
   const ar = fin.side === "ar", cat = (p) => (ar ? { Category: FIN_GROUPS.find(([g]) => g === finGroupOf(p))[1] } : {});
-  if (ar) rows.sort((a, b) => (finGroupOf(a.party) === "ic" ? 0 : 1) - (finGroupOf(b.party) === "ic" ? 0 : 1));
+  if (ar) rows.sort((a, b) => (finGroupOf(a.party) === "ic" ? 1 : 0) - (finGroupOf(b.party) === "ic" ? 1 : 0));
   const pivot = rows.map((r) => ({ ...cat(r.party), [S.party]: r.party, "Grand Total": +r.total.toFixed(2), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, +(k === "due" ? finDue(r) : r[k]).toFixed(2)])) }));
   const sum = (k) => +rows.reduce((t, r) => t + (k === "due" ? finDue(r) : r[k]), 0).toFixed(2);
   pivot.push({ ...(ar ? { Category: "" } : {}), [S.party]: "Grand Total", "Grand Total": sum("total"), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, sum(k)])) });
