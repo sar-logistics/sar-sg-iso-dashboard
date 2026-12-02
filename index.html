@@ -1580,6 +1580,20 @@
   </div>
 </div>
 
+<div class="overlay hidden" id="tlaOverlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tdTitle">
+    <div class="head">
+      <div><h3 id="tdTitle"></h3><div class="foot" id="tdSub"></div></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input class="search" id="tdSearch" placeholder="Search tank, invoice, BL…" style="width:220px">
+        <button class="btn" id="tdXlsx">Export to Excel</button>
+        <button class="btn" id="tdClose" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="body"><table id="tdTable" class="tank-table"></table></div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="mvOverlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mvTitle">
     <div class="head">
@@ -2914,7 +2928,7 @@ $("mClose").onclick = closeDrill;
 $("overlay").onclick = (e) => { if (e.target === $("overlay")) closeDrill(); };
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (mv.bl || mv.list) closeBlMoves(); else if (fin.drill) closeFinDocs(); else if (tu.drill) closeTank(); else if (quo.drill) closeQuotes(); else if (dep.drill) closeBls(); else if (mr.drill) closeTanks(); else if (state.drill) closeDrill(); else if (sum.charge) closeChargeBreakdown();
+  if (mv.bl || mv.list) closeBlMoves(); else if (tla.drill) closeTlaDetail(); else if (fin.drill) closeFinDocs(); else if (tu.drill) closeTank(); else if (quo.drill) closeQuotes(); else if (dep.drill) closeBls(); else if (mr.drill) closeTanks(); else if (state.drill) closeDrill(); else if (sum.charge) closeChargeBreakdown();
   else for (const id of ["userModal", "importModal"]) closeModal(id);
 });
 $("mCsv").onclick = () => {
@@ -4576,6 +4590,7 @@ function tlaCompute() {
     m: { moves: zero(), days: zero(), rev: zero(), cost: zero(), det: zero(), rent: zero() } }); return r; };
   const add = (r, k, mo, v) => { r[k] += v; if (mo in r.m[k]) r.m[k][mo] += v; };
   const stays = [];   // depot stays: { c, depot, lane, from, to (null = still there), days, next }
+  const recs = { loads: [], days: [], lines: [] };   // what every number is made of (the pop-ups)
   const stuckConsignee = [];
   for (const t of tu.data.tanks || []) {
     const segs = [];   // [startDay, endDay (excl.), lane]
@@ -4584,7 +4599,7 @@ function tlaCompute() {
       const a = (m[1] || "").toUpperCase();
       if (a === "LOADED FULL") {
         cur = M.ports[`${(m[6] || "").toUpperCase()}|${(m[7] || "").toUpperCase()}`] || TLA_UNK;
-        if (m[0] >= fromD && m[0] <= toD) add(L(cur), "moves", m[0].slice(0, 7), 1);
+        if (m[0] >= fromD && m[0] <= toD) { add(L(cur), "moves", m[0].slice(0, 7), 1); recs.loads.push({ lane: cur, mo: m[0].slice(0, 7), date: m[0], c: t.c, pol: m[6] || "", pod: m[7] || "", loc: m[3] || "" }); }
       } else if (a === "SUB LEASE ON HIRE") cur = TLA_SUB;
       else if (a === "SUB LEASE OFF HIRE") cur = TLA_NOL;
       const s0 = dayNo(m[0]), e0 = i + 1 < t.moves.length ? dayNo(t.moves[i + 1][0]) : todayN + 1;
@@ -4593,16 +4608,18 @@ function tlaCompute() {
       if (!t.off && m[2] !== "off") {
         for (let d = Math.max(s0, lo), end = Math.min(e0, hi); d < end; ) {
           const mo = iso(new Date(d * dayMs)).slice(0, 7), last = Math.min(end, dayNo(tuMonthEnd(mo)) + 1);
-          add(L(cur), "days", mo, last - d); d = last;
+          add(L(cur), "days", mo, last - d); recs.days.push({ lane: cur, mo, c: t.c, days: last - d, from: iso(new Date(d * dayMs)), to: iso(new Date((last - 1) * dayMs)), activity: m[1], loc: m[3] || "" }); d = last;
         }
       }
     });
     const tripAt = (date) => { const n = dayNo(date); let lane = TLA_NOL; for (const [a, , l] of segs) { if (a <= n) lane = l; else break; } return lane; };
     for (const l of t.lines) {
       if (l[0] < fromD || l[0] > toD) continue;
-      const ref = (l[7] || "").toUpperCase(), lane = (ref && M.ref[ref]) || tripAt(l[0]), r = L(lane), mo = l[0].slice(0, 7);
+      const ref = (l[7] || "").toUpperCase(), byRef = !!(ref && M.ref[ref]), lane = byRef ? M.ref[ref] : tripAt(l[0]), r = L(lane), mo = l[0].slice(0, 7);
       add(r, l[1], mo, l[5]);
-      if (l[1] === "rev") { const c = M.charge[(l[4] || "").toUpperCase()] || []; if (c[0] === "Detention") add(r, "det", mo, l[5]); if (/tank rent/i.test(c[1] || "")) add(r, "rent", mo, l[5]); }
+      const c = l[1] === "rev" ? M.charge[(l[4] || "").toUpperCase()] || [] : [], det = c[0] === "Detention", rent = /tank rent/i.test(c[1] || "");
+      if (det) add(r, "det", mo, l[5]); if (rent) add(r, "rent", mo, l[5]);
+      recs.lines.push({ lane, mo, kind: l[1], date: l[0], c: t.c, v: l[2], no: l[3], ch: l[4], amt: l[5], ref: l[7] || "", via: byRef ? "BL / job" : "Tank's trip", det, rent });
     }
     // depot stays after a shipment
     for (let i = 0; i < t.moves.length; ) {
@@ -4620,10 +4637,12 @@ function tlaCompute() {
   }
   for (const l of tu.data.none?.lines || []) if (l[0] >= fromD && l[0] <= toD) {
     const r = L(TU_NONE), mo = l[0].slice(0, 7); add(r, l[1], mo, l[5]);
-    if (l[1] === "rev") { const c = M.charge[(l[4] || "").toUpperCase()] || []; if (c[0] === "Detention") add(r, "det", mo, l[5]); if (/tank rent/i.test(c[1] || "")) add(r, "rent", mo, l[5]); }
+    const c = l[1] === "rev" ? M.charge[(l[4] || "").toUpperCase()] || [] : [], det = c[0] === "Detention", rent = /tank rent/i.test(c[1] || "");
+    if (det) add(r, "det", mo, l[5]); if (rent) add(r, "rent", mo, l[5]);
+    recs.lines.push({ lane: TU_NONE, mo, kind: l[1], date: l[0], c: "", v: l[2], no: l[3], ch: l[4], amt: l[5], ref: l[7] || "", via: "No tank in SARFD", det, rent });
   }
   for (const r of lanes.values()) { r.net = r.rev - r.cost; r.ppd = r.days ? r.net / r.days : null; }
-  return { ms, fromD, toD, lanes, stays, stuckConsignee };
+  return { ms, fromD, toD, lanes, stays, stuckConsignee, recs };
 }
 const tlaMoney = (v) => (Math.round(v) < 0 ? "−$" : "$") + Math.abs(Math.round(v)).toLocaleString("en-US");
 const tlaPpd = (v) => (v == null ? '<span class="dash">—</span>' : (v < 0 ? "−$" : "$") + Math.abs(v).toFixed(2));
@@ -4655,12 +4674,15 @@ function renderTla() {
   const cell = (v, cls = "") => `<td${cls ? ` class="${cls}"` : ""}>${v}</td>`;
   const money = (v) => (Math.round(v) ? tlaMoney(v) : dash);
   const pn = (v) => (v > 0.5 ? "pos" : v < -0.5 ? "neg" : "");
+  // every number opens what it is made of (user, 2 Dec 2026): data-k = measure, data-l = lane ("" = all), data-m = month ("" = the range)
   const rowCells = (r, mo) => {
     const g = (k) => (mo ? r.m[k][mo] : r[k]), net = g("rev") - g("cost"), days = g("days"), ppd = days ? net / days : null;
-    const ds = mo ? null : dw.get(r.name);
-    return cell(g("moves") ? n0(g("moves")) : dash) + cell(days ? n0(days) : dash) + cell(money(g("rev"))) + cell(money(g("cost"))) + cell(money(net), pn(net))
-      + cell(tlaPpd(ppd), ppd == null ? "" : pn(ppd)) + cell(money(g("det"))) + cell(money(g("rent")))
-      + cell(mo ? "" : ds ? (ds.reduce((a, v) => a + v, 0) / ds.length).toFixed(0) : dash);
+    const ds = mo ? null : r.name === "Grand Total" ? closed.map((s) => s.days) : dw.get(r.name);
+    const lk = r.name === "Grand Total" ? "" : r.name;
+    const b = (k, txt) => (txt === dash || txt === "" ? txt : `<button class="num" data-tk="${k}" data-tl="${esc(lk)}" data-tm="${mo}">${txt}</button>`);
+    return cell(b("moves", g("moves") ? n0(g("moves")) : dash)) + cell(b("days", days ? n0(days) : dash)) + cell(b("rev", money(g("rev")))) + cell(b("cost", money(g("cost"))))
+      + cell(b("net", money(net)), pn(net)) + cell(b("net", tlaPpd(ppd)), ppd == null ? "" : pn(ppd)) + cell(b("det", money(g("det")))) + cell(b("rent", money(g("rent"))))
+      + cell(mo ? "" : b("dwell", ds && ds.length ? (ds.reduce((a, v) => a + v, 0) / ds.length).toFixed(0) : dash));
   };
   const head = `<thead><tr><th class="nm">Trade Lane</th><th>Laden Movements</th><th>Tank-Days</th><th>Revenue</th><th>Cost</th><th>Gross Profit</th><th>Profit / Tank-Day</th><th>Detention Revenue</th><th>Tank Rent Revenue</th><th>Avg Depot Days</th></tr></thead>`;
   const laneRow = (r, cls) => {
@@ -4673,7 +4695,7 @@ function renderTla() {
   const gt = { ...T, name: "Grand Total", m: {} };
   for (const k of ["moves", "days", "rev", "cost", "det", "rent"]) gt.m[k] = Object.fromEntries(C.ms.map((mo) => [mo, all.reduce((a, r) => a + r.m[k][mo], 0)]));
   $("tlaTable").innerHTML = head + "<tbody>"
-    + `<tr class="tla-gt"><td class="nm">Grand Total</td>${rowCells(gt, "").replace(/<td>([^<]*|<span class="dash">—<\/span>)<\/td>$/, `<td>${avgDwell == null ? dash : avgDwell.toFixed(0)}</td>`)}</tr>`
+    + `<tr class="tla-gt"><td class="nm">Grand Total</td>${rowCells(gt, "")}</tr>`
     + real.map((r) => laneRow(r, "")).join("")
     + (other.length ? `<tr class="tla-sec"><td class="nm" colspan="10">Not a trade lane</td></tr>` + other.map((r) => laneRow(r, "tla-other")).join("") : "")
     + "</tbody>";
@@ -4715,11 +4737,12 @@ function renderTlaDwell() {
   for (const r of rows) { r.avg = r.ended.length ? r.ended.reduce((a, v) => a + v, 0) / r.ended.length : null; if (!byLane) r.country = tla.map.depot[locKey(r.k)] || ""; }
   rows.sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1) || b.now.length - a.now.length);
   const over = (r) => r.now.filter((d) => d > tla.stuckDays).length;
+  const db = (k, w, txt) => `<button class="num" data-dk="${esc(k)}" data-dw="${w}">${txt}</button>`;
   $("tlaDwellSub").textContent = `${byLane ? "By the lane of the shipment that brought the tank in" : "By depot"} · stays that ended ${monthLabel(tla.from)} – ${monthLabel(tla.to)}, and tanks in the depot now · longest average first`;
   $("tlaDwell").innerHTML = `<thead><tr><th class="nm">${byLane ? "Trade Lane" : "Depot"}</th>${byLane ? "" : '<th class="txt">Country</th>'}<th>Stays Ended</th><th>Avg Days</th><th>Median Days</th><th>Longest</th><th>In Depot Now</th><th>Now &gt; ${tla.stuckDays} Days</th></tr></thead><tbody>`
-    + (rows.map((r) => `<tr><td class="nm" title="${esc(r.k)}">${esc(r.k)}</td>${byLane ? "" : `<td class="txt">${esc(r.country) || dash}</td>`}<td>${r.ended.length ? n0(r.ended.length) : dash}</td>`
-      + `<td>${r.avg == null ? dash : r.avg.toFixed(0)}</td><td>${r.ended.length ? tlaMedian(r.ended).toFixed(0) : dash}</td><td>${r.ended.length ? n0(Math.max(...r.ended)) : dash}</td>`
-      + `<td>${r.now.length ? n0(r.now.length) : dash}</td><td${over(r) ? ' class="neg"' : ""}>${over(r) ? n0(over(r)) : dash}</td></tr>`).join("")
+    + (rows.map((r) => `<tr><td class="nm" title="${esc(r.k)}">${esc(r.k)}</td>${byLane ? "" : `<td class="txt">${esc(r.country) || dash}</td>`}<td>${r.ended.length ? db(r.k, "ended", n0(r.ended.length)) : dash}</td>`
+      + `<td>${r.avg == null ? dash : db(r.k, "ended", r.avg.toFixed(0))}</td><td>${r.ended.length ? db(r.k, "ended", tlaMedian(r.ended).toFixed(0)) : dash}</td><td>${r.ended.length ? db(r.k, "ended", n0(Math.max(...r.ended))) : dash}</td>`
+      + `<td>${r.now.length ? db(r.k, "now", n0(r.now.length)) : dash}</td><td${over(r) ? ' class="neg"' : ""}>${over(r) ? db(r.k, "over", n0(over(r))) : dash}</td></tr>`).join("")
       || `<tr><td colspan="8" class="blank">No depot stays</td></tr>`) + "</tbody>";
 }
 function renderTlaStuck() {
@@ -4735,7 +4758,76 @@ function renderTlaStuck() {
       + `<td class="txt">${shortDate(s.from)}</td><td class="${s.days > 180 ? "neg" : ""}">${n0(s.days)}</td><td class="txt">${esc(s.lessor || "") || '<span class="dash">—</span>'}</td></tr>`).join("")
       || `<tr><td colspan="7" class="blank">No tanks idle that long</td></tr>`) + "</tbody>";
 }
-$("tlaTable").onclick = (e) => { const b = e.target.closest("[data-tla]"); if (!b) return; const k = b.dataset.tla; tla.open.has(k) ? tla.open.delete(k) : tla.open.add(k); renderTla(); };
+$("tlaTable").onclick = (e) => {
+  const b = e.target.closest("[data-tla]"); if (b) { const k = b.dataset.tla; tla.open.has(k) ? tla.open.delete(k) : tla.open.add(k); return renderTla(); }
+  const n = e.target.closest("[data-tk]"); if (n) openTlaDetail({ k: n.dataset.tk, lane: n.dataset.tl, mo: n.dataset.tm });
+};
+$("tlaDwell").onclick = (e) => { const n = e.target.closest("[data-dk]"); if (n) openTlaDetail({ k: "dwell", key: n.dataset.dk, by: tla.dwellBy, w: n.dataset.dw }); };
+// ---- detail pop-up: the records behind a number
+const TLA_K = { moves: "Laden Movements", days: "Tank-Days", rev: "Revenue", cost: "Cost", net: "Revenue and Cost", det: "Detention Revenue", rent: "Tank Rent Revenue", dwell: "Depot Stays" };
+function openTlaDetail(f) { tla.drill = f; tla.drillQ = ""; $("tdSearch").value = ""; $("tlaOverlay").classList.remove("hidden"); renderTlaDetail(); $("tdSearch").focus(); }
+function closeTlaDetail() { $("tlaOverlay").classList.add("hidden"); tla.drill = null; }
+function tlaDetailRows() {
+  const f = tla.drill, C = tla.calc, q = tla.drillQ.trim().toLowerCase();
+  const inL = (x) => (!f.lane || x.lane === f.lane) && (!f.mo || x.mo === f.mo);
+  const hit = (vals) => !q || vals.some((v) => String(v ?? "").toLowerCase().includes(q));
+  if (f.k === "moves") return C.recs.loads.filter((x) => inL(x) && hit([x.c, x.pol, x.pod, x.lane, x.loc])).sort((a, b) => b.date.localeCompare(a.date) || a.c.localeCompare(b.c));
+  if (f.k === "days") {   // one row per tank: its days on the lane in the range / month
+    const m = new Map();
+    for (const x of C.recs.days) if (inL(x)) { let r = m.get(x.c); if (!r) m.set(x.c, r = { c: x.c, lane: x.lane, days: 0, from: x.from, to: x.to, n: 0 }); r.days += x.days; r.n++; if (x.from < r.from) r.from = x.from; if (x.to > r.to) r.to = x.to; }
+    return [...m.values()].filter((x) => hit([x.c, x.lane])).sort((a, b) => b.days - a.days || a.c.localeCompare(b.c));
+  }
+  if (f.k === "dwell") {
+    const key = (s) => (f.by === "depot" ? s.depot : s.lane);
+    return C.stays.filter((s) => (f.key === undefined ? (!f.lane || s.lane === f.lane) : key(s) === f.key))
+      .filter((s) => (f.w === "now" ? !s.to : f.w === "over" ? !s.to && s.days > tla.stuckDays : s.to && s.to >= C.fromD && s.to <= C.toD))
+      .filter((s) => hit([s.c, s.depot, s.lane, s.next])).sort((a, b) => b.days - a.days || a.c.localeCompare(b.c));
+  }
+  return C.recs.lines.filter((x) => inL(x) && (f.k === "rev" ? x.kind === "rev" : f.k === "cost" ? x.kind === "cost" : f.k === "det" ? x.det : f.k === "rent" ? x.rent : true))
+    .filter((x) => hit([x.c, x.no, x.ch, x.ref, x.v, x.via])).sort((a, b) => b.date.localeCompare(a.date) || a.no.localeCompare(b.no));
+}
+function renderTlaDetail() {
+  const f = tla.drill, rows = tlaDetailRows(), dash = '<span class="dash">—</span>', where = f.k === "dwell" && f.key !== undefined ? f.key : f.lane || "All lanes";
+  const when = f.mo ? monthLabel(f.mo) : `${monthLabel(tla.from)} – ${monthLabel(tla.to)}`;
+  $("tdTitle").textContent = `${where} › ${f.k === "dwell" ? { ended: "Depot stays ended", now: "In depot now", over: `In depot over ${tla.stuckDays} days` }[f.w || "ended"] : TLA_K[f.k]}`;
+  let head, body, sub;
+  if (f.k === "moves") {
+    sub = `${n0(rows.length)} loadings (LOADED FULL) · ${when}`;
+    head = "<th>Loaded</th><th>Tank</th><th>POL</th><th>POD</th><th>Trade Lane</th><th>Location</th>";
+    body = rows.map((x) => `<tr><td>${shortDate(x.date)}</td><td class="mono">${esc(x.c)}</td><td>${esc(x.pol) || dash}</td><td>${esc(x.pod) || dash}</td><td>${esc(x.lane)}</td><td>${esc(x.loc) || dash}</td></tr>`);
+  } else if (f.k === "days") {
+    const tot = rows.reduce((a, x) => a + x.days, 0);
+    sub = `${n0(rows.length)} tanks · ${n0(tot)} tank-days · ${when}`;
+    head = '<th>Tank</th><th>Trade Lane</th><th>First Day</th><th>Last Day</th><th class="amt">Tank-Days</th>';
+    body = rows.map((x) => `<tr><td class="mono">${esc(x.c)}</td><td>${esc(x.lane)}</td><td>${shortDate(x.from)}</td><td>${shortDate(x.to)}</td><td class="amt mono">${n0(x.days)}</td></tr>`);
+  } else if (f.k === "dwell") {
+    const avg = rows.length ? rows.reduce((a, x) => a + x.days, 0) / rows.length : 0;
+    sub = `${n0(rows.length)} depot stays · average ${avg.toFixed(0)} days${f.w === "ended" || !f.w ? ` · ended ${when}` : " · days to today"}`;
+    head = '<th>Tank</th><th>Depot</th><th>Lane of the Shipment</th><th>Into Depot</th><th>Moved Out</th><th>Next Movement</th><th class="amt">Days</th>';
+    body = rows.map((x) => `<tr><td class="mono">${esc(x.c)}</td><td>${esc(x.depot)}</td><td>${esc(x.lane)}</td><td>${shortDate(x.from)}</td><td>${x.to ? shortDate(x.to) : "Still there"}</td><td>${esc(x.next) || dash}</td><td class="amt mono">${n0(x.days)}</td></tr>`);
+  } else {
+    const rev = rows.filter((x) => x.kind === "rev").reduce((a, x) => a + x.amt, 0), cost = rows.filter((x) => x.kind === "cost").reduce((a, x) => a + x.amt, 0);
+    sub = `${n0(rows.length)} invoice lines · ${f.k === "cost" ? `cost ${tlaMoney(cost)}` : f.k === "net" ? `revenue ${tlaMoney(rev)} − cost ${tlaMoney(cost)} = ${tlaMoney(rev - cost)}` : `revenue ${tlaMoney(rev)}`} · ${when}`;
+    head = '<th>Invoice Date</th><th>Invoice No</th><th>Type</th><th>Charge</th><th>Tank</th><th>BL / Job</th><th>Lane From</th><th class="amt">Revenue</th><th class="amt">Cost</th>';
+    body = rows.map((x) => `<tr><td>${shortDate(x.date)}</td><td class="mono">${esc(x.no)}</td><td>${esc(TU_VOUCHER[x.v] || x.v)}</td><td>${esc(x.ch)}</td><td class="mono">${esc(x.c) || dash}</td>`
+      + `<td class="mono">${esc(x.ref) || dash}</td><td>${esc(x.via)}</td><td class="amt mono">${x.kind === "rev" ? tlaMoney(x.amt) : ""}</td><td class="amt mono">${x.kind === "cost" ? tlaMoney(x.amt) : ""}</td></tr>`);
+  }
+  $("tdSub").textContent = sub;
+  $("tdTable").innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body.slice(0, 3000).join("") || `<tr><td colspan="9" class="blank">Nothing to show</td></tr>`}</tbody>`
+    + (body.length > 3000 ? `<tfoot><tr><td colspan="9">First 3,000 of ${n0(body.length)} rows — Export to Excel for all</td></tr></tfoot>` : "");
+}
+$("tdSearch").oninput = (e) => { tla.drillQ = e.target.value; renderTlaDetail(); };
+$("tdClose").onclick = closeTlaDetail;
+$("tlaOverlay").onclick = (e) => { if (e.target === $("tlaOverlay")) closeTlaDetail(); };
+$("tdXlsx").onclick = () => {
+  const f = tla.drill, rows = tlaDetailRows(), d = (v) => (v ? new Date(v + "T00:00") : "");
+  const out = f.k === "moves" ? rows.map((x) => ({ Loaded: d(x.date), Tank: x.c, POL: x.pol, POD: x.pod, "Trade Lane": x.lane, Location: x.loc }))
+    : f.k === "days" ? rows.map((x) => ({ Tank: x.c, "Trade Lane": x.lane, "First Day": d(x.from), "Last Day": d(x.to), "Tank-Days": x.days }))
+    : f.k === "dwell" ? rows.map((x) => ({ Tank: x.c, Depot: x.depot, "Lane of the Shipment": x.lane, "Into Depot": d(x.from), "Moved Out": d(x.to), "Next Movement": x.next, Days: x.days }))
+    : rows.map((x) => ({ "Invoice Date": d(x.date), "Invoice No": x.no, Type: TU_VOUCHER[x.v] || x.v, Charge: x.ch, Tank: x.c, "BL / Job": x.ref, "Trade Lane": x.lane, "Lane From": x.via,
+        Revenue: x.kind === "rev" ? x.amt : "", Cost: x.kind === "cost" ? x.amt : "" }));
+  writeXlsx(`SAR_TradeLane_${TLA_K[f.k].replace(/\W+/g, "_")}_${todayIso()}.xlsx`, [[TLA_K[f.k], out, null, f.k === "days" ? null : 0]]);
+};
 $("tlaXlsx").onclick = () => {
   const C = tla.calc; if (!C) return;
   const lanes = [...C.lanes.values()].sort((a, b) => TLA_OTHER.includes(a.name) - TLA_OTHER.includes(b.name) || b.net - a.net);
