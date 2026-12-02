@@ -1304,6 +1304,21 @@ async function syncLog(user) {
   };
 }
 
+// ---------------------------------------------------------------- BL movements (Trade Lane Detail)
+// Tank movements on one BL, from SARFD tblContainerMovement (export or import BL = the BL), oldest first per tank.
+// Rows: [tank, activity, date-time, from, to, vessel, voyage]
+async function blMoves(body) {
+  const bl = s(body.bl).toUpperCase();
+  if (!bl || bl.length > 40) throw new HttpError(400, "bl is required");
+  const db = await getDb();
+  const rows = await db.collection("tblContainerMovement").find(
+    { deletedNo: { $exists: false }, $or: [{ exportBlNo: bl }, { importBlNo: bl }] },
+    { projection: { _id: 0, containerNo: 1, activityName: 1, activityDate: 1, fromLocationName: 1, toLocationName: 1, vesselName: 1, voyageNo: 1, containerMovementId: 1 } })
+    .sort({ containerNo: 1, activityDate: 1, containerMovementId: 1 }).toArray();
+  return rows.map((m) => [s(m.containerNo).toUpperCase(), s(m.activityName), m.activityDate ? new Date(m.activityDate).toISOString().slice(0, 16) : "",
+    s(m.fromLocationName), s(m.toLocationName), s(m.vesselName), m.voyageNo == null ? "" : String(m.voyageNo).trim()]);
+}
+
 // ---------------------------------------------------------------- request handling
 
 /** Runs one request ({ dataset } or { collection, pipeline }) for a signed-in user. */
@@ -1315,6 +1330,7 @@ export async function runRequest(body, user) {
     throw new HttpError(403, `Your access is limited to the ${user.role === "mr" ? "M&R Operations" : "Finance"} report`, "report_only");
   }
   if (body.dataset === "sales") return salesDataset();
+  if (body.dataset === "blMoves") return blMoves(body);
   if (body.dataset === "mr") return mrDataset();
   if (body.dataset === "deploy") return deployDataset();
   if (body.dataset === "quotations") return quotationsDataset();

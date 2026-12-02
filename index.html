@@ -271,10 +271,8 @@
   #detailTable tr.lane2 .bl-sh { margin-left: 6px; font-size: 11px; }
   #detailTable button.tk-n { border: 0; cursor: pointer; font-family: inherit; }
   #detailTable button.tk-n:hover, #detailTable button.tk-n[aria-expanded="true"] { background: #CFDBF2; color: var(--ink); }
-  #detailTable tr.lane3 td { background: #F7F9FD; }
-  #detailTable tr.lane3 td.name { padding: 4px 8px 8px 76px; white-space: normal; text-overflow: clip; }
-  #detailTable .tk-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 6px; border: 1px solid #D5DFEF; border-radius: 4px; background: #fff;
-    font: 600 11px/1.5 "JetBrains Mono", ui-monospace, monospace; color: var(--ink); }
+  #mvTable tr.mv-tank td { background: var(--grand); font-weight: 700; color: var(--ink); }
+  #mvTable td.mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
   .pivot tr.bk .tg { margin-right: 8px; }
   .pivot tbody tr.lv0 { background: #fff; }
   .pivot tbody tr.lv1 { background: #FCFDFF; }
@@ -1518,6 +1516,19 @@
   </div>
 </div>
 
+<div class="overlay hidden" id="mvOverlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mvTitle">
+    <div class="head">
+      <div><h3 id="mvTitle"></h3><div class="foot" id="mvSub"></div></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn" id="mvXlsx">Export to Excel</button>
+        <button class="btn" id="mvClose" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="body"><table id="mvTable" class="tank-table"></table></div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="overlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
     <div class="head">
@@ -1756,7 +1767,7 @@ const state = {
   from: `${PERF_FROM_MONTH}-01`, to: monthEnd(thisMonth()),
   mode: "table",   // opens on the Billing Details table; Chart is one click away
   currency: "USD", rate: store.get("sar.inrRate", 88),   // every report opens in USD; INR lasts only until the next sign-in
-  detail: "billing", detailQ: "", detailAll: false, basketsOpen: new Set(), lanesOpen: new Set(), portsOpen: new Set(), blOpen: new Set(), portLane: null,   // Performance opens on Billing Details
+  detail: "billing", detailQ: "", detailAll: false, basketsOpen: new Set(), lanesOpen: new Set(), portsOpen: new Set(), portLane: null,   // Performance opens on Billing Details
   charges: new Set(), drill: null, drillQ: "", drillLimit: 200,
 };
 let charts = {};
@@ -2357,11 +2368,10 @@ function renderTable() {
          const ptg = pOpenable ? `<button class="tg" data-pt="${esc(pk)}" aria-expanded="${pOpen}" aria-label="${pOpen ? "Hide" : "Show"} the BLs">${pOpen ? "−" : "+"}</button>` : "";
          html += `<tr class="lane1"><td class="name" title="${esc(p.name + tkTxt)}">${ptg}${esc(p.name)}${tk ? `<span class="tk-n">${n0(tk)} tank${tk === 1 ? "" : "s"}</span>` : ""}</td>${row(p.cells, p.total, pc)}</tr>`;
          if (pOpen) for (const bl of blsOf(r.name, p.name)) {
-           const tanks = bl.name === "(No BL)" ? [] : blTankList(bl.name), bOpen = tanks.length && state.blOpen.has(bl.name);
+           const tanks = bl.name === "(No BL)" ? [] : blTankList(bl.name);
            const bc = (v, b) => `<td>${v ? `<button class="num${v < 0 ? " neg" : ""}" data-n="${esc(r.name)}" data-p="${esc(p.name)}" data-bl="${esc(bl.name)}" data-b="${b ?? ""}">${money(v)}</button>` : '<span class="dash">–</span>'}</td>`;
-           const badge = tanks.length ? `<button class="tk-n" data-blt="${esc(bl.name)}" aria-expanded="${!!bOpen}" title="${bOpen ? "Hide" : "Show"} the tank numbers">${n0(tanks.length)} tank${tanks.length === 1 ? "" : "s"}</button>` : "";
+           const badge = tanks.length ? `<button class="tk-n" data-blt="${esc(bl.name)}" data-sh="${esc(bl.shipper)}" title="Show the tank movements">${n0(tanks.length)} tank${tanks.length === 1 ? "" : "s"}</button>` : "";
            html += `<tr class="lane2"><td class="name" title="${esc(bl.name + (bl.shipper ? " · " + bl.shipper : ""))}"><span class="bl-no">${esc(bl.name)}</span>${badge}<span class="bl-sh">${esc(bl.shipper)}</span></td>${row(bl.cells, bl.total, bc)}</tr>`;
-           if (bOpen) html += `<tr class="lane3"><td class="name">${tanks.map((c) => `<span class="tk-chip">${esc(c)}</span>`).join("")}</td><td class="gt"></td>${buckets.map(() => "<td></td>").join("")}</tr>`;
          }
        }
        return html;
@@ -2377,7 +2387,7 @@ $("detailTable").onclick = (e) => {
   const pt = e.target.closest("[data-pt]");
   if (pt) { const k = pt.dataset.pt; state.portsOpen.has(k) ? state.portsOpen.delete(k) : state.portsOpen.add(k); return renderTable(); }
   const blt = e.target.closest("[data-blt]");
-  if (blt) { const k = blt.dataset.blt; state.blOpen.has(k) ? state.blOpen.delete(k) : state.blOpen.add(k); return renderTable(); }
+  if (blt) return openBlMoves(blt.dataset.blt, blt.dataset.sh || "");
   const b = e.target.closest("button.num"); if (!b) return;
   const name = b.dataset.n || null, bucket = b.dataset.b || null, isAgent = state.detail === "agent", port = b.dataset.p;
   const bl = b.dataset.bl;
@@ -2687,6 +2697,43 @@ $("sCsv").onclick = () => {
 };
 
 // ============================================================ drill-down modal
+// ---- BL movements pop-up (Trade Lane Detail → POL → POD → BL → "n tanks"): SARFD tblContainerMovement for the BL
+const mv = { bl: null, shipper: "", rows: null, cache: new Map() };
+async function openBlMoves(bl, shipper) {
+  Object.assign(mv, { bl, shipper, rows: mv.cache.get(bl) || null, err: "" });
+  $("mvOverlay").classList.remove("hidden"); renderBlMoves();
+  if (mv.rows) return;
+  try { const rows = await api("/api/mongo", { dataset: "blMoves", bl }); mv.cache.set(bl, rows); if (mv.bl === bl) { mv.rows = rows; renderBlMoves(); } }
+  catch (e) { if (mv.bl === bl) { mv.err = e.message; renderBlMoves(); } }
+}
+function renderBlMoves() {
+  const tanks = blTankList(mv.bl), rows = mv.rows || [];
+  $("mvTitle").textContent = `${mv.bl} › Movements`;
+  const fmt = (d) => (d ? `${shortDate(d.slice(0, 10))}${d.slice(11, 16) !== "00:00" ? " " + d.slice(11, 16) : ""}` : "—");
+  const byTank = new Map(tanks.map((c) => [c, []]));
+  for (const r of rows) { if (!byTank.has(r[0])) byTank.set(r[0], []); byTank.get(r[0]).push(r); }
+  $("mvSub").textContent = (mv.shipper ? mv.shipper + " · " : "") + `${n0(byTank.size)} tank${byTank.size === 1 ? "" : "s"}`
+    + (mv.rows ? ` · ${n0(rows.length)} movement${rows.length === 1 ? "" : "s"} on this BL` : "");
+  const head = "<thead><tr><th>Tank / Date</th><th>Activity</th><th>From</th><th>To</th><th>Vessel / Voyage</th></tr></thead>";
+  if (mv.err) { $("mvTable").innerHTML = head + `<tbody><tr><td colspan="5" class="blank">Could not load the movements: ${esc(mv.err)}</td></tr></tbody>`; return; }
+  if (!mv.rows) { $("mvTable").innerHTML = head + '<tbody><tr><td colspan="5" class="blank">Loading movements…</td></tr></tbody>'; return; }
+  let body = "";
+  for (const [c, ms] of byTank) {
+    const last = ms[ms.length - 1];
+    body += `<tr class="mv-tank"><td class="mono">${esc(c)}</td><td colspan="4">${ms.length ? `${n0(ms.length)} movement${ms.length === 1 ? "" : "s"} · latest: ${esc(last[1])}` : "No movements on this BL in SARFD"}</td></tr>`
+      + ms.map((m) => `<tr><td>${fmt(m[2])}</td><td>${esc(m[1])}</td><td>${esc(m[3]) || '<span class="dash">—</span>'}</td><td>${esc(m[4]) || '<span class="dash">—</span>'}</td>`
+        + `<td>${esc([m[5], m[6]].filter(Boolean).join(" / ")) || '<span class="dash">—</span>'}</td></tr>`).join("");
+  }
+  $("mvTable").innerHTML = head + `<tbody>${body || '<tr><td colspan="5" class="blank">No movements</td></tr>'}</tbody>`;
+}
+function closeBlMoves() { $("mvOverlay").classList.add("hidden"); mv.bl = null; }
+$("mvClose").onclick = closeBlMoves;
+$("mvOverlay").onclick = (e) => { if (e.target === $("mvOverlay")) closeBlMoves(); };
+$("mvXlsx").onclick = () => {
+  if (!mv.rows) return;
+  const rows = mv.rows.map((m) => ({ "BL No": mv.bl, Tank: m[0], "Date": m[2] ? new Date(m[2] + "Z") : "", Activity: m[1], From: m[3], To: m[4], Vessel: m[5], Voyage: m[6] }));
+  writeXlsx(`SAR_BL_${mv.bl}_movements_${todayIso()}.xlsx`, [["Movements", rows, [20, 14, 16, 32, 22, 22, 22, 10], 2]]);
+};
 function openDrill(f) {
   state.drill = { from: state.from, to: state.to, ...f }; state.drillQ = ""; state.drillLimit = 200; colFilterReset("mTable");
   $("mSearch").value = ""; $("overlay").classList.remove("hidden"); renderDrill(); $("mSearch").focus();
@@ -2722,7 +2769,7 @@ $("mClose").onclick = closeDrill;
 $("overlay").onclick = (e) => { if (e.target === $("overlay")) closeDrill(); };
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (fin.drill) closeFinDocs(); else if (tu.drill) closeTank(); else if (quo.drill) closeQuotes(); else if (dep.drill) closeBls(); else if (mr.drill) closeTanks(); else if (state.drill) closeDrill(); else if (sum.charge) closeChargeBreakdown();
+  if (mv.bl) closeBlMoves(); else if (fin.drill) closeFinDocs(); else if (tu.drill) closeTank(); else if (quo.drill) closeQuotes(); else if (dep.drill) closeBls(); else if (mr.drill) closeTanks(); else if (state.drill) closeDrill(); else if (sum.charge) closeChargeBreakdown();
   else for (const id of ["userModal", "importModal"]) closeModal(id);
 });
 $("mCsv").onclick = () => {
