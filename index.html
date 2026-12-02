@@ -263,6 +263,18 @@
   #detailTable tr.lane0 .tg { margin-right: 8px; }
   #detailTable tr.lane1 { background: #FCFDFF; }
   #detailTable tr.lane1 td.name { padding-left: 44px; color: var(--ink-soft); }
+  #detailTable tr.lane1 .tg { margin-right: 8px; }
+  #detailTable tr.lane2 { background: #F7F9FD; }
+  #detailTable tr.lane2 td { font-size: 11.5px; }
+  #detailTable tr.lane2 td.name { padding-left: 76px; color: var(--ink-soft); }
+  #detailTable tr.lane2 .bl-no { font-family: "JetBrains Mono", ui-monospace, monospace; color: var(--ink); }
+  #detailTable tr.lane2 .bl-sh { margin-left: 6px; font-size: 11px; }
+  #detailTable button.tk-n { border: 0; cursor: pointer; font-family: inherit; }
+  #detailTable button.tk-n:hover, #detailTable button.tk-n[aria-expanded="true"] { background: #CFDBF2; color: var(--ink); }
+  #detailTable tr.lane3 td { background: #F7F9FD; }
+  #detailTable tr.lane3 td.name { padding: 4px 8px 8px 76px; white-space: normal; text-overflow: clip; }
+  #detailTable .tk-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 6px; border: 1px solid #D5DFEF; border-radius: 4px; background: #fff;
+    font: 600 11px/1.5 "JetBrains Mono", ui-monospace, monospace; color: var(--ink); }
   .pivot tr.bk .tg { margin-right: 8px; }
   .pivot tbody tr.lv0 { background: #fff; }
   .pivot tbody tr.lv1 { background: #FCFDFF; }
@@ -1716,8 +1728,10 @@ function trendTable(lines, key, buckets, g) {
   }
   return { rows: [...m.values()].sort((a, b) => b.total - a.total), totals };
 }
+// tank numbers on a BL (SARFD tblBL); older API builds sent only the count
+const blTankList = (bl) => { const v = state.blTanks?.[String(bl).toUpperCase()]; return Array.isArray(v) ? v : []; };
 const matches = (l, f) => l.date >= f.from && l.date <= f.to && (!f.category || catOf(l) === f.category)
-  && (f.agent === undefined || l.agent === f.agent) && (!f.lane || laneOf(l) === f.lane) && (f.portLane === undefined || l.lane === f.portLane)
+  && (f.agent === undefined || l.agent === f.agent) && (!f.lane || laneOf(l) === f.lane) && (f.portLane === undefined || l.lane === f.portLane) && (f.blNo === undefined || l.blNo === f.blNo)
   && (f.charge === undefined || l.charge === f.charge) && (f.basket === undefined || l.basket === f.basket) && (f.shipper === undefined || l.shipper === f.shipper)
   && (f.pol === undefined || l.pol === f.pol) && (f.pod === undefined || l.pod === f.pod)
   && (!f.noLane || !laneOf(l)) && (!f.agentsIn || f.agentsIn.has(l.agent)) && (!f.lanesIn || f.lanesIn.has(laneOf(l))) && (!f.notCharges || !f.notCharges.has(l.charge));
@@ -1742,7 +1756,7 @@ const state = {
   from: `${PERF_FROM_MONTH}-01`, to: monthEnd(thisMonth()),
   mode: "table",   // opens on the Billing Details table; Chart is one click away
   currency: "USD", rate: store.get("sar.inrRate", 88),   // every report opens in USD; INR lasts only until the next sign-in
-  detail: "billing", detailQ: "", detailAll: false, basketsOpen: new Set(), lanesOpen: new Set(), portLane: null,   // Performance opens on Billing Details
+  detail: "billing", detailQ: "", detailAll: false, basketsOpen: new Set(), lanesOpen: new Set(), portsOpen: new Set(), blOpen: new Set(), portLane: null,   // Performance opens on Billing Details
   charges: new Set(), drill: null, drillQ: "", drillLimit: 200,
 };
 let charts = {};
@@ -2299,7 +2313,13 @@ function renderTable() {
   const portsOf = (lane) => trendTable(inPeriod().filter((l) => laneOf(l) === lane), (l) => l.lane || "(No POL / POD)", buckets, gr).rows;
   // tanks moved on a port pair = tanks on its BLs invoiced in the period (SARFD tblBL), each BL counted once (user, 2 Dec 2026)
   const tanksOf = (lane, port) => { const bls = new Set(inPeriod().filter((l) => laneOf(l) === lane && l.lane === port && l.blNo).map((l) => l.blNo.toUpperCase()));
-    let n = 0; for (const b of bls) n += state.blTanks?.[b] || 0; return n; };
+    let n = 0; for (const b of bls) n += blTankList(b).length; return n; };
+  // BLs inside a POL → POD (+ on the port pair): revenue per period, tank count (click it for the tank numbers)
+  const blsOf = (lane, port) => {
+    const ls = inPeriod().filter((l) => laneOf(l) === lane && l.lane === port);
+    const shipper = new Map(); for (const l of ls) if (l.blNo && l.shipper && !shipper.has(l.blNo)) shipper.set(l.blNo, l.shipper);
+    return trendTable(ls, (l) => l.blNo || "(No BL)", buckets, gr).rows.map((r) => ({ ...r, shipper: shipper.get(r.name) || "" }));
+  };
   const portHit = (r) => !isAgent && r.name !== NO_LANE && portsOf(r.name).some((p) => p.name.toLowerCase().includes(q));
   const filtered = q ? rows.filter((r) => r.name.toLowerCase().includes(q) || portHit(r)) : rows;
   const main = filtered.filter((r) => r.name !== NO_LANE), noLane = filtered.filter((r) => r.name === NO_LANE);
@@ -2333,7 +2353,16 @@ function renderTable() {
        if (open) for (const p of portsOf(r.name)) {
          const pc = (v, b) => `<td>${v ? `<button class="num${v < 0 ? " neg" : ""}" data-n="${esc(r.name)}" data-p="${esc(p.name)}" data-b="${b ?? ""}">${money(v)}</button>` : '<span class="dash">–</span>'}</td>`;
          const tk = tanksOf(r.name, p.name), tkTxt = tk ? ` (${n0(tk)} tank${tk === 1 ? "" : "s"})` : "";
-         html += `<tr class="lane1"><td class="name" title="${esc(p.name + tkTxt)}">${esc(p.name)}${tk ? `<span class="tk-n">${n0(tk)} tank${tk === 1 ? "" : "s"}</span>` : ""}</td>${row(p.cells, p.total, pc)}</tr>`;
+         const pk = r.name + "|" + p.name, pOpenable = p.name !== "(No POL / POD)", pOpen = pOpenable && state.portsOpen.has(pk);
+         const ptg = pOpenable ? `<button class="tg" data-pt="${esc(pk)}" aria-expanded="${pOpen}" aria-label="${pOpen ? "Hide" : "Show"} the BLs">${pOpen ? "−" : "+"}</button>` : "";
+         html += `<tr class="lane1"><td class="name" title="${esc(p.name + tkTxt)}">${ptg}${esc(p.name)}${tk ? `<span class="tk-n">${n0(tk)} tank${tk === 1 ? "" : "s"}</span>` : ""}</td>${row(p.cells, p.total, pc)}</tr>`;
+         if (pOpen) for (const bl of blsOf(r.name, p.name)) {
+           const tanks = bl.name === "(No BL)" ? [] : blTankList(bl.name), bOpen = tanks.length && state.blOpen.has(bl.name);
+           const bc = (v, b) => `<td>${v ? `<button class="num${v < 0 ? " neg" : ""}" data-n="${esc(r.name)}" data-p="${esc(p.name)}" data-bl="${esc(bl.name)}" data-b="${b ?? ""}">${money(v)}</button>` : '<span class="dash">–</span>'}</td>`;
+           const badge = tanks.length ? `<button class="tk-n" data-blt="${esc(bl.name)}" aria-expanded="${!!bOpen}" title="${bOpen ? "Hide" : "Show"} the tank numbers">${n0(tanks.length)} tank${tanks.length === 1 ? "" : "s"}</button>` : "";
+           html += `<tr class="lane2"><td class="name" title="${esc(bl.name + (bl.shipper ? " · " + bl.shipper : ""))}"><span class="bl-no">${esc(bl.name)}</span>${badge}<span class="bl-sh">${esc(bl.shipper)}</span></td>${row(bl.cells, bl.total, bc)}</tr>`;
+           if (bOpen) html += `<tr class="lane3"><td class="name">${tanks.map((c) => `<span class="tk-chip">${esc(c)}</span>`).join("")}</td><td class="gt"></td>${buckets.map(() => "<td></td>").join("")}</tr>`;
+         }
        }
        return html;
      }).join("")
@@ -2345,8 +2374,14 @@ $("detailTable").onclick = (e) => {
   if (state.detail === "billing") return pivotClick(e);
   const ln = e.target.closest("[data-ln]");
   if (ln) { const k = ln.dataset.ln; state.lanesOpen.has(k) ? state.lanesOpen.delete(k) : state.lanesOpen.add(k); return renderTable(); }
+  const pt = e.target.closest("[data-pt]");
+  if (pt) { const k = pt.dataset.pt; state.portsOpen.has(k) ? state.portsOpen.delete(k) : state.portsOpen.add(k); return renderTable(); }
+  const blt = e.target.closest("[data-blt]");
+  if (blt) { const k = blt.dataset.blt; state.blOpen.has(k) ? state.blOpen.delete(k) : state.blOpen.add(k); return renderTable(); }
   const b = e.target.closest("button.num"); if (!b) return;
   const name = b.dataset.n || null, bucket = b.dataset.b || null, isAgent = state.detail === "agent", port = b.dataset.p;
+  const bl = b.dataset.bl;
+  if (bl != null) return openDrill({ title: `${port} › ${bl}` + (bucket ? ` — ${bucketLabel(bucket, g())}` : ""), lane: name, portLane: port, blNo: bl === "(No BL)" ? "" : bl, ...(bucket ? bucketSpan(bucket) : {}) });
   if (port != null) return openDrill({ title: `${name} › ${port}` + (bucket ? ` — ${bucketLabel(bucket, g())}` : ""), lane: name, portLane: port, ...(bucket ? bucketSpan(bucket) : {}) });
   const what = name === "__others" ? `Other ${isAgent ? "agents" : "trade lanes"}` : name ?? (isAgent ? "All agents" : "All lanes");
   const who = !name ? {} : name === "__others" ? (isAgent ? { agentsIn: new Set(detailOthers) } : { lanesIn: new Set(detailOthers) })

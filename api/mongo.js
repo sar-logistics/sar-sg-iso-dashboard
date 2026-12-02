@@ -242,13 +242,13 @@ async function buildSales(db, mappings, lastSync, tradelanes = [], parties) {
     });
   }
   lines.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  // Tanks per BL (tblBL container rows) for the BLs on a POL → POD lane: Trade Lane Detail shows tanks moved per port pair
+  // Tank numbers per BL (tblBL container rows) for the BLs on a POL → POD lane: Trade Lane Detail shows tanks moved per port pair and per BL
   const laneBls = [...new Set(lines.filter((l) => l.lane).map((l) => l.blNo.toUpperCase()))];
   const blTanks = {};
   for (const b of await db.collection("tblBL").aggregate([
     { $match: { recordType: "D", blNo: { $in: laneBls }, container_containerNo: { $nin: [null, ""] } } },
     { $group: { _id: { $toUpper: { $trim: { input: "$blNo" } } }, t: { $addToSet: { $toUpper: { $trim: { input: "$container_containerNo" } } } } } },
-  ]).toArray()) blTanks[b._id] = b.t.length;
+  ]).toArray()) blTanks[b._id] = b.t.sort();
   return { lines, blTanks, lastSync, generatedAt: new Date().toISOString() };
 }
 
