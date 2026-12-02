@@ -1572,7 +1572,6 @@
       <div><h3 id="tdTitle"></h3><div class="foot" id="tdSub"></div></div>
       <div style="display:flex;gap:8px;align-items:center">
         <input class="search" id="tdSearch" placeholder="Search tank, invoice, BL…" style="width:220px">
-        <button class="btn" id="tdXlsx">Export to Excel</button>
         <button class="btn" id="tdClose" aria-label="Close">✕</button>
       </div>
     </div>
@@ -4803,20 +4802,12 @@ function renderTlaDetail() {
   }
   $("tdSub").textContent = sub;
   $("tdTable").innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body.slice(0, 3000).join("") || `<tr><td colspan="9" class="blank">Nothing to show</td></tr>`}</tbody>`
-    + (body.length > 3000 ? `<tfoot><tr><td colspan="9">First 3,000 of ${n0(body.length)} rows — Export to Excel for all</td></tr></tfoot>` : "");
+    + (body.length > 3000 ? `<tfoot><tr><td colspan="9">First 3,000 of ${n0(body.length)} rows — search to narrow them down</td></tr></tfoot>` : "");
 }
 $("tdSearch").oninput = (e) => { tla.drillQ = e.target.value; renderTlaDetail(); };
 $("tdClose").onclick = closeTlaDetail;
 $("tlaOverlay").onclick = (e) => { if (e.target === $("tlaOverlay")) closeTlaDetail(); };
-$("tdXlsx").onclick = () => {
-  const f = tla.drill, rows = tlaDetailRows(), d = (v) => (v ? new Date(v + "T00:00") : "");
-  const out = f.k === "moves" ? rows.map((x) => ({ Loaded: d(x.date), Tank: x.c, POL: x.pol, POD: x.pod, "Trade Lane": x.lane, Location: x.loc }))
-    : f.k === "days" ? rows.map((x) => ({ Tank: x.c, "Trade Lane": x.lane, "First Day": d(x.from), "Last Day": d(x.to), "Tank-Days": x.days }))
-    : f.k === "dwell" ? rows.map((x) => ({ Tank: x.c, Depot: x.depot, "Lane of the Shipment": x.lane, "Into Depot": d(x.from), "Moved Out": d(x.to), "Next Movement": x.next, Days: x.days }))
-    : rows.map((x) => ({ "Invoice Date": d(x.date), "Invoice No": x.no, Type: TU_VOUCHER[x.v] || x.v, Charge: x.ch, Tank: x.c, "BL / Job": x.ref, "Trade Lane": x.lane, "Lane From": x.via,
-        Revenue: x.kind === "rev" ? x.amt : "", Cost: x.kind === "cost" ? x.amt : "" }));
-  writeXlsx(`SAR_TradeLane_${TLA_K[f.k].replace(/\W+/g, "_")}_${todayIso()}.xlsx`, [[TLA_K[f.k], out, null, f.k === "days" ? null : 0]]);
-};
+// Export to Excel removed from the pop-ups (user, 2 Dec 2026)
 // Export to Excel removed from the page (user, 2 Dec 2026); the number pop-ups keep theirs
 
 function writeXlsx(file, sheets) {
