@@ -4559,7 +4559,7 @@ function tlaCompute() {
   const lo = dayNo(fromD), hi = Math.min(dayNo(toD), dayNo(todayIso())) + 1, todayN = dayNo(todayIso());
   const lanes = new Map();   // lane -> row, row.ports: "POL → POD" -> row (same fields)
   const zero = () => Object.fromEntries(ms.map((m) => [m, 0]));
-  const mk = (name) => ({ name, moves: 0, days: 0, rev: 0, cost: 0, det: 0, rent: 0, dwell: [], m: { moves: zero(), days: zero(), rev: zero(), cost: zero(), det: zero(), rent: zero() } });
+  const mk = (name) => ({ name, moves: 0, days: 0, rev: 0, cost: 0, det: 0, rent: 0, dwell: [], tanks: new Set(), mt: {}, m: { moves: zero(), days: zero(), rev: zero(), cost: zero(), det: zero(), rent: zero() } });
   const L = (name) => { let r = lanes.get(name); if (!r) { lanes.set(name, r = mk(name)); r.ports = new Map(); } return r; };
   const P = (lane, port) => { const l = L(lane); let r = l.ports.get(port); if (!r) l.ports.set(port, r = mk(port)); return r; };
   // adds to the lane and to its port pair
@@ -4584,7 +4584,9 @@ function tlaCompute() {
       if (!t.off && m[2] !== "off") {
         for (let d = Math.max(s0, lo), end = Math.min(e0, hi); d < end; ) {
           const mo = iso(new Date(d * dayMs)).slice(0, 7), last = Math.min(end, dayNo(tuMonthEnd(mo)) + 1);
-          add(cur, port, "days", mo, last - d); recs.days.push({ lane: cur, port, mo, c: t.c, days: last - d, from: iso(new Date(d * dayMs)), to: iso(new Date((last - 1) * dayMs)) }); d = last;
+          add(cur, port, "days", mo, last - d);
+          for (const r of [L(cur), P(cur, port)]) { r.tanks.add(t.c); (r.mt[mo] ||= new Set()).add(t.c); }   // tanks with days there (average per tank)
+          recs.days.push({ lane: cur, port, mo, c: t.c, days: last - d, from: iso(new Date(d * dayMs)), to: iso(new Date((last - 1) * dayMs)) }); d = last;
         }
       }
     });
@@ -4624,7 +4626,7 @@ const tlaMoney = (v) => (Math.round(v) < 0 ? "−$" : "$") + Math.abs(Math.round
 const tlaPpd = (v) => (v == null ? '<span class="dash">—</span>' : (v < 0 ? "−$" : "$") + Math.abs(v).toFixed(2));
 const tlaMedian = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
 // Rows under a lane's / port pair's + (user, 2 Dec 2026: same layout as Performance → Trade Lane Detail); the row itself shows Revenue
-const TLA_MEASURES = [["moves", "Tank Movements"], ["days", "Tank-Days"], ["cost", "Cost"], ["net", "Gross Profit"], ["ppd", "Profit / Tank-Day"],
+const TLA_MEASURES = [["moves", "Tank Movements"], ["days", "Avg Tank-Days per Tank"], ["cost", "Cost"], ["net", "Gross Profit"], ["ppd", "Profit / Tank-Day"],
   ["det", "Detention & Demurrage"], ["rent", "Tank Rent"], ["dwell", "Avg Depot Days"]];
 
 function renderTla() {
@@ -4640,6 +4642,8 @@ function renderTla() {
   const tot = (k) => all.reduce((a, r) => a + r[k], 0);
   const T = { name: "", moves: tot("moves"), days: tot("days"), rev: tot("rev"), cost: tot("cost"), det: tot("det"), rent: tot("rent"), dwell: all.flatMap((r) => r.dwell), m: {} };
   T.net = T.rev - T.cost; T.ppd = T.days ? T.net / T.days : null;
+  T.tanks = new Set(all.flatMap((r) => [...r.tanks])); T.mt = {};
+  for (const mo of ms) T.mt[mo] = new Set(all.flatMap((r) => [...(r.mt[mo] || [])]));
   for (const k of ["moves", "days", "rev", "cost", "det", "rent"]) T.m[k] = Object.fromEntries(ms.map((mo) => [mo, all.reduce((a, r) => a + r.m[k][mo], 0)]));
   const range = `${monthLabel(tla.from)} – ${monthLabel(tla.to)}`;
   const avgDwell = T.dwell.length ? T.dwell.reduce((a, v) => a + v, 0) / T.dwell.length : null;
@@ -4658,10 +4662,12 @@ function renderTla() {
     if (k === "net") return g("rev") - g("cost");
     if (k === "ppd") { const d = g("days"); return d ? (g("rev") - g("cost")) / d : null; }
     if (k === "dwell") return mo ? null : r.dwell.length ? r.dwell.reduce((a, v) => a + v, 0) / r.dwell.length : null;
+    // Tank-Days row = average days per tank (user, 2 Dec 2026): tank-days ÷ tanks with days on the lane in the range / month
+    if (k === "days") { const n = mo ? r.mt[mo]?.size || 0 : r.tanks.size; return n ? g("days") / n : null; }
     return g(k);
   };
-  const fmt = (k, v) => (v == null || (!["ppd", "dwell"].includes(k) && !Math.round(v)) ? dash
-    : k === "ppd" ? tlaPpd(v) : k === "dwell" ? v.toFixed(0) : ["moves", "days"].includes(k) ? n0(v) : tlaMoney(v));
+  const fmt = (k, v) => (v == null || (!["ppd", "dwell", "days"].includes(k) && !Math.round(v)) ? dash
+    : k === "ppd" ? tlaPpd(v) : k === "dwell" || k === "days" ? v.toFixed(1).replace(/\.0$/, "") : k === "moves" ? n0(v) : tlaMoney(v));
   // every number opens what it is made of: data-tk measure, data-tl lane, data-tp port pair, data-tm month
   const num = (r, k, mo, lane, port) => {
     const v = value(r, k, mo), t = fmt(k, v), cls = (k === "net" || k === "ppd") && v ? (v < -0.5 ? "neg" : v > 0.5 ? "pos" : "") : "";
@@ -4700,7 +4706,7 @@ function renderTla() {
   $("tlaToggleAll").textContent = lanesShown.length && lanesShown.every((n) => tla.open.has(n)) ? "Collapse all" : "Expand all";
   $("tlaLaneSub").textContent = `Revenue per month by trade lane, ranked by ${$("tlaRank").selectedOptions[0].textContent.toLowerCase()} · + for tank movements, cost, gross profit and the POL → POD pairs · click any number for what it is made of`;
   $("tlaFoot").innerHTML = "Tank movements = LOADED FULL movements in the months (lane from the POL / POD). A tank's days from one loading to the next belong to that "
-    + "loading's lane and POL → POD (sub lease time to Sub-lease, time before a first loading to No lane); tank-days are the Tank Utilisation fleet days. Revenue and cost "
+    + "loading's lane and POL → POD (sub lease time to Sub-lease, time before a first loading to No lane); tank-days are the Tank Utilisation fleet days; Avg Tank-Days per Tank = those days ÷ the tanks that spent days on the lane (range or month). Revenue and cost "
     + "with a BL or job go to its lane and POL → POD; lines without one (lease rent, cleaning, storage, lift on/off …) go to the trip the tank was on at the invoice date. "
     + "Detention / Tank Rent from the charge mapping sheet baskets (Detention & Demurrage, Tank Rent). Avg depot days = days a tank stayed in the depot after "
     + "a shipment before it moved again (stays that ended in the months). Best / Worst = top and bottom 3 lanes with loadings by the Rank by measure.";
@@ -4767,7 +4773,7 @@ function renderTlaDetail() {
     body = rows.map((x) => `<tr><td>${shortDate(x.date)}</td><td class="mono">${esc(x.c)}</td><td>${esc(x.pol) || dash}</td><td>${esc(x.pod) || dash}</td><td>${esc(x.lane)}</td><td>${esc(x.loc) || dash}</td></tr>`);
   } else if (f.k === "days") {
     const tot = rows.reduce((a, x) => a + x.days, 0);
-    sub = `${n0(rows.length)} tanks · ${n0(tot)} tank-days · ${when}`;
+    sub = `${n0(rows.length)} tanks · ${n0(tot)} tank-days · average ${rows.length ? (tot / rows.length).toFixed(1) : 0} days per tank · ${when}`;
     head = '<th>Tank</th><th>Trade Lane</th><th>First Day</th><th>Last Day</th><th class="amt">Tank-Days</th>';
     body = rows.map((x) => `<tr><td class="mono">${esc(x.c)}</td><td>${esc(x.lane)}</td><td>${shortDate(x.from)}</td><td>${shortDate(x.to)}</td><td class="amt mono">${n0(x.days)}</td></tr>`);
   } else if (f.k === "dwell") {
