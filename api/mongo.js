@@ -249,13 +249,24 @@ async function buildSales(db, mappings, lastSync, tradelanes = [], parties) {
     { $match: { recordType: "D", blNo: { $in: laneBls }, container_containerNo: { $nin: [null, ""] } } },
     { $group: { _id: { $toUpper: { $trim: { input: "$blNo" } } }, t: { $addToSet: { $toUpper: { $trim: { input: "$container_containerNo" } } } } } },
   ]).toArray()) blTanks[b._id] = b.t.sort();
-  return { lines, blTanks, lastSync, generatedAt: new Date().toISOString() };
+  // Loading date per BL (first LOADED FULL movement on the export BL, else tblBL.blDate): Tanks / Shipments rows count by loading month
+  const blLoaded = {};
+  const [loads, blDates] = await Promise.all([
+    db.collection("tblContainerMovement").aggregate([
+      { $match: { exportBlNo: { $in: laneBls }, activityName: "LOADED FULL", deletedNo: { $exists: false }, activityDate: { $ne: null } } },
+      { $group: { _id: { $toUpper: { $trim: { input: "$exportBlNo" } } }, d: { $min: "$activityDate" } } },
+    ]).toArray(),
+    db.collection("tblBL").find({ recordType: "H", blNo: { $in: laneBls }, blDate: { $ne: null } }, { projection: { _id: 0, blNo: 1, blDate: 1 } }).toArray(),
+  ]);
+  for (const b of blDates) blLoaded[s(b.blNo).toUpperCase()] = new Date(b.blDate).toISOString().slice(0, 10);
+  for (const l of loads) blLoaded[l._id] = new Date(l.d).toISOString().slice(0, 10);
+  return { lines, blTanks, blLoaded, lastSync, generatedAt: new Date().toISOString() };
 }
 
 // The Atlas cluster downloads slowly (~100 KB/s), so the built dataset is kept gzipped in
 // `dashboardCache` and rebuilt only after a new tblInvoice sync or a charge-mapping change.
 const TTL_MS = 2 * 60 * 1000;
-const SNAPSHOT_ID = "sales-html-v11";
+const SNAPSHOT_ID = "sales-html-v12";
 
 async function salesDataset() {
   if (g._sarSales && Date.now() - g._sarSales.at < TTL_MS) return g._sarSales.data;
