@@ -1318,7 +1318,6 @@
   <section class="card panel">
     <div class="tools" style="justify-content:space-between">
       <div><h2>Trade Lanes</h2><p class="sub" style="margin-bottom:0" id="tlaLaneSub"></p></div>
-      <div class="tools" style="margin:0"><button class="btn" id="tlaXlsx">Export to Excel</button></div>
     </div>
     <div class="tbl-wrap" style="max-height:620px"><table class="quo-sum tla-table" id="tlaTable"></table></div>
     <div class="tla-recon" id="tlaRecon"></div>
@@ -4841,19 +4840,7 @@ $("tdXlsx").onclick = () => {
         Revenue: x.kind === "rev" ? x.amt : "", Cost: x.kind === "cost" ? x.amt : "" }));
   writeXlsx(`SAR_TradeLane_${TLA_K[f.k].replace(/\W+/g, "_")}_${todayIso()}.xlsx`, [[TLA_K[f.k], out, null, f.k === "days" ? null : 0]]);
 };
-$("tlaXlsx").onclick = () => {
-  const C = tla.calc; if (!C) return;
-  const lanes = [...C.lanes.values()].sort((a, b) => TLA_OTHER.includes(a.name) - TLA_OTHER.includes(b.name) || b.net - a.net);
-  const r2 = (v) => Math.round(v * 100) / 100;
-  const laneRows = lanes.flatMap((r) => [{ "Trade Lane": r.name, Month: "All", "Laden Movements": r.moves, "Tank-Days": r.days, Revenue: r2(r.rev), Cost: r2(r.cost), "Gross Profit": r2(r.net),
-      "Profit per Tank-Day": r.ppd == null ? "" : r2(r.ppd), "Detention & Demurrage": r2(r.det), "Tank Rent Revenue": r2(r.rent) },
-    ...C.ms.map((mo) => { const n = r.m.rev[mo] - r.m.cost[mo]; return { "Trade Lane": r.name, Month: monthLabel(mo), "Laden Movements": r.m.moves[mo], "Tank-Days": r.m.days[mo], Revenue: r2(r.m.rev[mo]), Cost: r2(r.m.cost[mo]),
-      "Gross Profit": r2(n), "Profit per Tank-Day": r.m.days[mo] ? r2(n / r.m.days[mo]) : "", "Detention & Demurrage": r2(r.m.det[mo]), "Tank Rent Revenue": r2(r.m.rent[mo]) }; })]);
-  const d = (v) => (v ? new Date(v + "T00:00") : "");
-  const stays = C.stays.filter((s) => !s.to || (s.to >= C.fromD && s.to <= C.toD)).map((s) => ({ Tank: s.c, Depot: s.depot, Country: tla.map.depot[locKey(s.depot)] || "", "Lane of the Shipment": s.lane,
-    "Into Depot": d(s.from), "Moved Out": d(s.to), "Next Movement": s.next, Days: s.days, Status: s.to ? "Ended" : "In depot now" }));
-  writeXlsx(`SAR_TradeLane_Analysis_${tla.from}_to_${tla.to}.xlsx`, [["Trade Lanes", laneRows, [34, 10, 12, 12, 14, 14, 14, 14, 14, 14]], ["Depot Stays", stays, [14, 28, 14, 30, 13, 13, 30, 8, 14], 4]]);
-};
+// Export to Excel removed from the page (user, 2 Dec 2026); the number pop-ups keep theirs
 
 function writeXlsx(file, sheets) {
   if (!window.XLSX) { alert("The Excel library is still loading — try again in a moment."); return; }
