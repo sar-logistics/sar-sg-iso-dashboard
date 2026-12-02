@@ -966,9 +966,12 @@ const finCo = (name) => (name === OLD_COMPANY ? "old" : "global");
 const AR_VOUCHERS = ["PSI", "SLI", "SDI", "MRI"];
 const AP_VOUCHERS = ["PI", "PICI", "GP", "SDPI"];
 const SETTLEMENTS = ["BANK RECEIPT", "BANK PAYMENT", "JOURNAL VOUCHER", "CONTRA VOUCHER", "Principle Credit Note"];
-const FIN_SNAPSHOT_ID = "finance-v6";
+const FIN_SNAPSHOT_ID = "finance-v7";
 // SAR Global invoices whose payment was received in SAR LOGISOLUTIONS PTE. LTD. (not in SARFD): shown as settled (user, 2 Dec 2026)
-const PAID_IN_OLD_COMPANY = new Set(["SISARSN2600015", "SISARSN2600080", "SISARSN2600094", "SISARSN2600149"]);   // Worldwide Logistics Co., Ltd
+const PAID_IN_OLD_COMPANY = new Set([
+  "SISARSN2600015", "SISARSN2600080", "SISARSN2600094", "SISARSN2600149",   // Worldwide Logistics Co., Ltd
+  "SLSARSN2600013",                                                         // Katoen Natie Tank Operations Pte Ltd
+]);
 
 async function buildFinance(db, lastSync, parties) {
   const [heads, allocs, onAcc] = await Promise.all([
