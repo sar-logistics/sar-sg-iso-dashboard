@@ -229,7 +229,7 @@
   /* Grand Total rows on top stay frozen just under the header (user, 27 Nov); --thh = header height, set by JS */
   .tbl-wrap tr:is(.pgt,.dgt,.ltot,.fgt,.igt) > td { position: sticky; top: var(--thh, 0px); z-index: 3 !important; box-shadow: 0 1px 0 #C7DAF3; }
   .tbl-wrap tr:is(.pgt,.dgt,.ltot,.fgt,.igt) > td:first-child, .inv-table tr.igt > td.dep, .dep-table tr.dgt > :nth-child(-n+3),
-  .mr-pend tr.pgt > :nth-child(-n+6), #detailTable.lanes tr.ltot > :nth-child(2) { z-index: 4 !important; box-shadow: inset -1px 0 0 var(--line), 0 1px 0 #C7DAF3; }
+  .mr-pend tr.pgt > :nth-child(-n+6), :is(#detailTable, #tlaTable).lanes tr.ltot > :nth-child(2) { z-index: 4 !important; box-shadow: inset -1px 0 0 var(--line), 0 1px 0 #C7DAF3; }
   .modal thead th:first-child { background: var(--paper); }
   td.name { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
   td .num { border: 0; background: none; padding: 0; color: inherit; font-size: inherit; }
@@ -252,34 +252,34 @@
   .pivot td.gt { background: var(--grand); font-weight: 700; }
   .pivot tr.lv0 td { font-weight: 700; font-size: 13px; }
   .pivot tbody tr.bk { background: #F4F7FD; }
-  #detailTable:not(.pivot) th.gt { background: #E4EBFA; color: var(--ink); }
+  :is(#detailTable, #tlaTable):not(.pivot) th.gt { background: #E4EBFA; color: var(--ink); }
   /* Agent Detail / Trade Lane Detail: the name and Grand Total columns stay frozen while the month columns scroll */
-  #detailTable.lanes tr > :nth-child(1) { box-sizing: border-box; width: 320px; min-width: 320px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
-  #detailTable.lanes tr > :nth-child(2) { position: sticky; left: 320px; z-index: 2; box-shadow: inset -1px 0 0 var(--line); }
-  #detailTable.lanes tbody tr > td:nth-child(1) { background: inherit; }
-  #detailTable.lanes tbody td.gt { background: var(--grand); }
-  #detailTable.lanes thead th:nth-child(2) { z-index: 5; }
-  #detailTable.lanes tfoot td:nth-child(2) { z-index: 4; }
-  #detailTable.lanes .tk-n { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: #E8EEF9; color: var(--ink-soft); font-size: 11px; font-weight: 600; white-space: nowrap; }
-  #detailTable.lanes tbody tr.ltot td { background: var(--grand); font-weight: 700; font-size: 13px; border-bottom: 2px solid #C7DAF3; }
-  #detailTable.lanes tbody td[colspan] { position: static; width: auto; max-width: none; }
-  #detailTable:not(.pivot) td.gt { background: var(--grand); font-weight: 700; }
-  #detailTable tr.lane0 td { font-weight: 700; }
-  #detailTable tr.lane0 .tg { margin-right: 8px; }
-  #detailTable tr.lane1 { background: #FCFDFF; }
-  #detailTable tr.lane1 td.name { padding-left: 44px; color: var(--ink-soft); }
-  #detailTable tr.lane1 .tg { margin-right: 8px; }
-  #detailTable tr.lmet td { font-size: 12px; color: var(--ink-soft); font-weight: 500; background: #FBFCFE; }
-  #detailTable tr.lmet td.gt { font-weight: 700; color: var(--ink); }
-  #detailTable tr.lmet.lm1 td.name { padding-left: 44px; }
-  #detailTable tr.lmet.lm2 td.name { padding-left: 76px; }
-  #detailTable tr.lane2 { background: #F7F9FD; }
-  #detailTable tr.lane2 td { font-size: 11.5px; }
-  #detailTable tr.lane2 td.name { padding-left: 76px; color: var(--ink-soft); }
-  #detailTable tr.lane2 .bl-no { font-family: "JetBrains Mono", ui-monospace, monospace; color: var(--ink); }
-  #detailTable tr.lane2 .bl-sh { margin-left: 6px; font-size: 11px; }
-  #detailTable button.tk-n { border: 0; cursor: pointer; font-family: inherit; }
-  #detailTable button.tk-n:hover, #detailTable button.tk-n[aria-expanded="true"] { background: #CFDBF2; color: var(--ink); }
+  :is(#detailTable, #tlaTable).lanes tr > :nth-child(1) { box-sizing: border-box; width: 320px; min-width: 320px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  :is(#detailTable, #tlaTable).lanes tr > :nth-child(2) { position: sticky; left: 320px; z-index: 2; box-shadow: inset -1px 0 0 var(--line); }
+  :is(#detailTable, #tlaTable).lanes tbody tr > td:nth-child(1) { background: inherit; }
+  :is(#detailTable, #tlaTable).lanes tbody td.gt { background: var(--grand); }
+  :is(#detailTable, #tlaTable).lanes thead th:nth-child(2) { z-index: 5; }
+  :is(#detailTable, #tlaTable).lanes tfoot td:nth-child(2) { z-index: 4; }
+  :is(#detailTable, #tlaTable).lanes .tk-n { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: #E8EEF9; color: var(--ink-soft); font-size: 11px; font-weight: 600; white-space: nowrap; }
+  :is(#detailTable, #tlaTable).lanes tbody tr.ltot td { background: var(--grand); font-weight: 700; font-size: 13px; border-bottom: 2px solid #C7DAF3; }
+  :is(#detailTable, #tlaTable).lanes tbody td[colspan] { position: static; width: auto; max-width: none; }
+  :is(#detailTable, #tlaTable):not(.pivot) td.gt { background: var(--grand); font-weight: 700; }
+  :is(#detailTable, #tlaTable) tr.lane0 td { font-weight: 700; }
+  :is(#detailTable, #tlaTable) tr.lane0 .tg { margin-right: 8px; }
+  :is(#detailTable, #tlaTable) tr.lane1 { background: #FCFDFF; }
+  :is(#detailTable, #tlaTable) tr.lane1 td.name { padding-left: 44px; color: var(--ink-soft); }
+  :is(#detailTable, #tlaTable) tr.lane1 .tg { margin-right: 8px; }
+  :is(#detailTable, #tlaTable) tr.lmet td { font-size: 12px; color: var(--ink-soft); font-weight: 500; background: #FBFCFE; }
+  :is(#detailTable, #tlaTable) tr.lmet td.gt { font-weight: 700; color: var(--ink); }
+  :is(#detailTable, #tlaTable) tr.lmet.lm1 td.name { padding-left: 44px; }
+  :is(#detailTable, #tlaTable) tr.lmet.lm2 td.name { padding-left: 76px; }
+  :is(#detailTable, #tlaTable) tr.lane2 { background: #F7F9FD; }
+  :is(#detailTable, #tlaTable) tr.lane2 td { font-size: 11.5px; }
+  :is(#detailTable, #tlaTable) tr.lane2 td.name { padding-left: 76px; color: var(--ink-soft); }
+  :is(#detailTable, #tlaTable) tr.lane2 .bl-no { font-family: "JetBrains Mono", ui-monospace, monospace; color: var(--ink); }
+  :is(#detailTable, #tlaTable) tr.lane2 .bl-sh { margin-left: 6px; font-size: 11px; }
+  :is(#detailTable, #tlaTable) button.tk-n { border: 0; cursor: pointer; font-family: inherit; }
+  :is(#detailTable, #tlaTable) button.tk-n:hover, :is(#detailTable, #tlaTable) button.tk-n[aria-expanded="true"] { background: #CFDBF2; color: var(--ink); }
   #mvTable tr.mv-tank td { background: var(--grand); font-weight: 700; color: var(--ink); }
   #mvTable td.mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
   .pivot tr.bk .tg { margin-right: 8px; }
@@ -415,20 +415,13 @@
   .kpis.tla-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   @media (max-width: 1200px) { .kpis.tla-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .kpis.tla-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .quo-sum.tla-table .nm { width: 230px; min-width: 230px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
-  .tla-table td, .tla-table th { white-space: nowrap; }
-  .tla-table th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
-  .tla-table tr.tla-gt td { background: var(--grand); font-weight: 700; border-bottom: 2px solid #C7DAF3; }
-  .tla-table tr.tla-other td { color: var(--ink-soft); font-style: italic; }
-  .tla-table tr.tla-other td.nm { font-style: normal; }
-  .tla-table tr.tla-sec td { font-weight: 700; color: var(--ink-soft); background: #F7F9FD; text-transform: uppercase; font-size: 10.5px; letter-spacing: .04em; text-align: left; }
-  .tla-table tr.tla-mo td { font-size: 11.5px; color: var(--ink-soft); background: #FBFCFE; }
-  .tla-table tr.tla-mo td.nm { padding-left: 40px; }
-  .tla-table td.neg { color: #C24A2E; } .tla-table td.pos { color: #1F8A4C; }
-  .tla-table .tg { margin-right: 8px; }
+  #tlaTable tr.tla-other td { color: var(--ink-soft); font-style: italic; }
+  #tlaTable tr.tla-other td.name { font-style: normal; }
+  #tlaTable tr.tla-sec td { font-weight: 700; color: var(--ink-soft); background: #F7F9FD; text-transform: uppercase; font-size: 10.5px; letter-spacing: .04em; text-align: left; }
+  #tlaTable td.neg { color: #C24A2E; } #tlaTable td.pos { color: #1F8A4C; }
+  #tlaTable .tg { margin-right: 8px; }
   .tla-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 10px; font-weight: 700; font-style: normal; vertical-align: 1px; }
   .tla-tag.best { background: #E6F4EC; color: #1F8A4C; } .tla-tag.worst { background: #FBE9E5; color: #C24A2E; } .tla-tag.det { background: #FDF3E1; color: #A86A00; }
-  .tla-table td.txt, .tla-table th.txt { text-align: left; }
   .tla-recon { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: #FBFCFE; font-size: 12px; color: var(--ink-soft); }
   .tla-recon b { color: var(--ink); } .tla-recon .ok { color: #1F8A4C; font-weight: 700; } .tla-recon .bad { color: #C24A2E; font-weight: 700; }
   @media (max-width: 1200px) { .kpis.tu-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -1317,9 +1310,10 @@
   <div class="kpis tla-kpis" id="tlaKpis"></div>
   <section class="card panel" id="tlaSecLanes">   <!-- Depot Days and Stuck Tanks reports removed (user, 2 Dec 2026) -->
     <div class="tools" style="justify-content:space-between">
-      <div><h2>Trade Lanes</h2><p class="sub" style="margin-bottom:0" id="tlaLaneSub"></p></div>
+      <div><h2>Trade Lane Details</h2><p class="sub" style="margin-bottom:0" id="tlaLaneSub"></p></div>
     </div>
-    <div class="tbl-wrap" style="max-height:620px"><table class="quo-sum tla-table" id="tlaTable"></table></div>
+    <div class="tools"><input class="search" id="tlaQ" placeholder="Search trade lane or POL → POD…"><button class="btn" id="tlaToggleAll">Expand all</button></div>
+    <div class="tbl-wrap" style="max-height:680px"><table class="lanes" id="tlaTable"></table></div>
     <div class="tla-recon" id="tlaRecon"></div>
     <p class="foot" style="margin:10px 0 0" id="tlaFoot"></p>
   </section>
@@ -4549,7 +4543,7 @@ const TLA_SUB = "Sub-lease", TLA_NOL = "No lane (empty / before first loading)",
 const TLA_OTHER = [TLA_SUB, TLA_NOL, TLA_UNK, TU_NONE];
 const TLA_DEPOT_IN = new Set(["EMPTY RECEIVED FROM CONSIGNEE", "PORT TO DEPOT EMPTY", "DEPOT EMPTY IN", "EMPTY RETURN BY SHIPPER"]);
 const TLA_IN_DEPOT = new Set([...TLA_DEPOT_IN, "EMPTY AVAILABLE", "SURVEY", "WASHING/ UNDER CLEANING", "UNDER REPAIR", "EMPTY ALLOCATED TO SHIPPER"]);
-const tla = { map: null, from: "2026-01", to: "", rank: "net", dwellBy: "lane", stuckDays: 90, stuckQ: "", open: new Set(), calc: null };
+const tla = { q: "", portsOpen: new Set(), map: null, from: "2026-01", to: "", rank: "net", dwellBy: "lane", stuckDays: 90, stuckQ: "", open: new Set(), calc: null };
 async function loadTla(refresh = false) {
   $("tlaErr").classList.add("hidden");
   if (!tla.calc) { $("tlaKpis").innerHTML = '<div class="skel"></div>'.repeat(6); $("tlaSub").textContent = "Loading tanks, movements and lanes…"; }
@@ -4576,83 +4570,92 @@ $("tlaRank").onchange = (e) => { tla.rank = e.target.value; renderTla(); };
 function tlaCompute() {
   const M = tla.map, ms = monthsBetween(tla.from, tla.to), fromD = `${tla.from}-01`, toD = tuMonthEnd(tla.to);
   const lo = dayNo(fromD), hi = Math.min(dayNo(toD), dayNo(todayIso())) + 1, todayN = dayNo(todayIso());
-  const lanes = new Map();
+  const lanes = new Map();   // lane -> row, row.ports: "POL → POD" -> row (same fields)
   const zero = () => Object.fromEntries(ms.map((m) => [m, 0]));
-  const L = (name) => { let r = lanes.get(name); if (!r) lanes.set(name, r = { name, moves: 0, days: 0, rev: 0, cost: 0, det: 0, rent: 0,
-    m: { moves: zero(), days: zero(), rev: zero(), cost: zero(), det: zero(), rent: zero() } }); return r; };
-  const add = (r, k, mo, v) => { r[k] += v; if (mo in r.m[k]) r.m[k][mo] += v; };
-  const stays = [];   // depot stays: { c, depot, lane, from, to (null = still there), days, next }
+  const mk = (name) => ({ name, moves: 0, days: 0, rev: 0, cost: 0, det: 0, rent: 0, dwell: [], m: { moves: zero(), days: zero(), rev: zero(), cost: zero(), det: zero(), rent: zero() } });
+  const L = (name) => { let r = lanes.get(name); if (!r) { lanes.set(name, r = mk(name)); r.ports = new Map(); } return r; };
+  const P = (lane, port) => { const l = L(lane); let r = l.ports.get(port); if (!r) l.ports.set(port, r = mk(port)); return r; };
+  // adds to the lane and to its port pair
+  const add = (lane, port, k, mo, v) => { for (const r of [L(lane), P(lane, port)]) { r[k] += v; if (mo in r.m[k]) r.m[k][mo] += v; } };
+  const NOP = "(No POL / POD)";
+  const portName = (pol, pod) => (pol || pod ? `${(pol || "").toUpperCase()} → ${(pod || "").toUpperCase()}` : NOP);
+  const stays = [];   // depot stays after a shipment: { c, depot, lane, port, from, to (null = still there), days, next }
   const recs = { loads: [], days: [], lines: [] };   // what every number is made of (the pop-ups)
-  const stuckConsignee = [];
   for (const t of tu.data.tanks || []) {
-    const segs = [];   // [startDay, endDay (excl.), lane]
-    let cur = TLA_NOL;
+    const segs = [];   // [startDay, endDay (excl.), lane, port]
+    let cur = TLA_NOL, port = NOP;
     t.moves.forEach((m, i) => {
       const a = (m[1] || "").toUpperCase();
       if (a === "LOADED FULL") {
-        cur = M.ports[`${(m[6] || "").toUpperCase()}|${(m[7] || "").toUpperCase()}`] || TLA_UNK;
-        if (m[0] >= fromD && m[0] <= toD) { add(L(cur), "moves", m[0].slice(0, 7), 1); recs.loads.push({ lane: cur, mo: m[0].slice(0, 7), date: m[0], c: t.c, pol: m[6] || "", pod: m[7] || "", loc: m[3] || "" }); }
-      } else if (a === "SUB LEASE ON HIRE") cur = TLA_SUB;
-      else if (a === "SUB LEASE OFF HIRE") cur = TLA_NOL;
+        cur = M.ports[`${(m[6] || "").toUpperCase()}|${(m[7] || "").toUpperCase()}`] || TLA_UNK; port = portName(m[6], m[7]);
+        if (m[0] >= fromD && m[0] <= toD) { add(cur, port, "moves", m[0].slice(0, 7), 1); recs.loads.push({ lane: cur, port, mo: m[0].slice(0, 7), date: m[0], c: t.c, pol: m[6] || "", pod: m[7] || "", loc: m[3] || "" }); }
+      } else if (a === "SUB LEASE ON HIRE") { cur = TLA_SUB; port = NOP; }
+      else if (a === "SUB LEASE OFF HIRE") { cur = TLA_NOL; port = NOP; }
       const s0 = dayNo(m[0]), e0 = i + 1 < t.moves.length ? dayNo(t.moves[i + 1][0]) : todayN + 1;
-      segs.push([s0, e0, cur]);
+      segs.push([s0, e0, cur, port]);
       // tank-days: same days as Tank Utilisation's fleet (tanks not off hire, periods not off hire)
       if (!t.off && m[2] !== "off") {
         for (let d = Math.max(s0, lo), end = Math.min(e0, hi); d < end; ) {
           const mo = iso(new Date(d * dayMs)).slice(0, 7), last = Math.min(end, dayNo(tuMonthEnd(mo)) + 1);
-          add(L(cur), "days", mo, last - d); recs.days.push({ lane: cur, mo, c: t.c, days: last - d, from: iso(new Date(d * dayMs)), to: iso(new Date((last - 1) * dayMs)), activity: m[1], loc: m[3] || "" }); d = last;
+          add(cur, port, "days", mo, last - d); recs.days.push({ lane: cur, port, mo, c: t.c, days: last - d, from: iso(new Date(d * dayMs)), to: iso(new Date((last - 1) * dayMs)) }); d = last;
         }
       }
     });
-    const tripAt = (date) => { const n = dayNo(date); let lane = TLA_NOL; for (const [a, , l] of segs) { if (a <= n) lane = l; else break; } return lane; };
+    const tripAt = (date) => { const n = dayNo(date); let s = [0, 0, TLA_NOL, NOP]; for (const x of segs) { if (x[0] <= n) s = x; else break; } return s; };
     for (const l of t.lines) {
       if (l[0] < fromD || l[0] > toD) continue;
-      const ref = (l[7] || "").toUpperCase(), byRef = !!(ref && M.ref[ref]), lane = byRef ? M.ref[ref] : tripAt(l[0]), r = L(lane), mo = l[0].slice(0, 7);
-      add(r, l[1], mo, l[5]);
+      const ref = (l[7] || "").toUpperCase(), byRef = !!(ref && M.ref[ref]), trip = byRef ? null : tripAt(l[0]);
+      const lane = byRef ? M.ref[ref] : trip[2], port = byRef ? M.refPort?.[ref] || NOP : trip[3], mo = l[0].slice(0, 7);
+      add(lane, port, l[1], mo, l[5]);
       const c = l[1] === "rev" ? M.charge[(l[4] || "").toUpperCase()] || [] : [], det = /detention/i.test(c[1] || ""), rent = /tank rent/i.test(c[1] || "");
-      if (det) add(r, "det", mo, l[5]); if (rent) add(r, "rent", mo, l[5]);
-      recs.lines.push({ lane, mo, kind: l[1], date: l[0], c: t.c, v: l[2], no: l[3], ch: l[4], amt: l[5], ref: l[7] || "", via: byRef ? "BL / job" : "Tank's trip", det, rent });
+      if (det) add(lane, port, "det", mo, l[5]); if (rent) add(lane, port, "rent", mo, l[5]);
+      recs.lines.push({ lane, port, mo, kind: l[1], date: l[0], c: t.c, v: l[2], no: l[3], ch: l[4], amt: l[5], ref: l[7] || "", via: byRef ? "BL / job" : "Tank's trip", det, rent });
     }
-    // depot stays after a shipment
+    // depot stays after a shipment (their lane / port pair = the trip that brought the tank in)
     for (let i = 0; i < t.moves.length; ) {
       const m = t.moves[i];
       if (!TLA_DEPOT_IN.has((m[1] || "").toUpperCase())) { i++; continue; }
       let j = i + 1; while (j < t.moves.length && TLA_IN_DEPOT.has((t.moves[j][1] || "").toUpperCase())) j++;
-      const out = t.moves[j], lane = segs[i][2];
-      if (out) stays.push({ c: t.c, depot: m[3] || "(No depot)", lane, from: m[0], to: out[0], days: dayNo(out[0]) - dayNo(m[0]), next: out[1], off: !!t.off });
-      else if (!t.off) stays.push({ c: t.c, depot: m[3] || "(No depot)", lane, from: m[0], to: null, days: todayN - dayNo(m[0]), next: "", off: false, lessor: t.lease?.lessor || "" });
+      const out = t.moves[j], s = { c: t.c, depot: m[3] || "(No depot)", lane: segs[i][2], port: segs[i][3], from: m[0], to: out ? out[0] : null,
+        days: (out ? dayNo(out[0]) : todayN) - dayNo(m[0]), next: out ? out[1] : "" };
+      if (out || !t.off) stays.push(s);
+      if (s.to && s.to >= fromD && s.to <= toD) { L(s.lane).dwell.push(s.days); P(s.lane, s.port).dwell.push(s.days); }
       i = j;
     }
-    const last = t.moves[t.moves.length - 1];
-    if (!t.off && last && ["SENT TO CONSIGNEE", "EMPTY DIRTY PICKED UP BY CONSIGNEE"].includes((last[1] || "").toUpperCase()))
-      stuckConsignee.push({ c: t.c, depot: last[3] || "", lane: segs[segs.length - 1][2], from: last[0], days: todayN - dayNo(last[0]), status: "With consignee", lessor: t.lease?.lessor || "" });
   }
   for (const l of tu.data.none?.lines || []) if (l[0] >= fromD && l[0] <= toD) {
-    const r = L(TU_NONE), mo = l[0].slice(0, 7); add(r, l[1], mo, l[5]);
+    const mo = l[0].slice(0, 7); add(TU_NONE, NOP, l[1], mo, l[5]);
     const c = l[1] === "rev" ? M.charge[(l[4] || "").toUpperCase()] || [] : [], det = /detention/i.test(c[1] || ""), rent = /tank rent/i.test(c[1] || "");
-    if (det) add(r, "det", mo, l[5]); if (rent) add(r, "rent", mo, l[5]);
-    recs.lines.push({ lane: TU_NONE, mo, kind: l[1], date: l[0], c: "", v: l[2], no: l[3], ch: l[4], amt: l[5], ref: l[7] || "", via: "No tank in SARFD", det, rent });
+    if (det) add(TU_NONE, NOP, "det", mo, l[5]); if (rent) add(TU_NONE, NOP, "rent", mo, l[5]);
+    recs.lines.push({ lane: TU_NONE, port: NOP, mo, kind: l[1], date: l[0], c: "", v: l[2], no: l[3], ch: l[4], amt: l[5], ref: l[7] || "", via: "No tank in SARFD", det, rent });
   }
-  for (const r of lanes.values()) { r.net = r.rev - r.cost; r.ppd = r.days ? r.net / r.days : null; }
-  return { ms, fromD, toD, lanes, stays, stuckConsignee, recs };
+  const fin = (r) => { r.net = r.rev - r.cost; r.ppd = r.days ? r.net / r.days : null; };
+  for (const r of lanes.values()) { fin(r); for (const p of r.ports.values()) fin(p); }
+  return { ms, fromD, toD, lanes, stays, recs, NOP };
 }
 const tlaMoney = (v) => (Math.round(v) < 0 ? "−$" : "$") + Math.abs(Math.round(v)).toLocaleString("en-US");
 const tlaPpd = (v) => (v == null ? '<span class="dash">—</span>' : (v < 0 ? "−$" : "$") + Math.abs(v).toFixed(2));
 const tlaMedian = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+// Rows under a lane's / port pair's + (user, 2 Dec 2026: same layout as Performance → Trade Lane Detail); the row itself shows Revenue
+const TLA_MEASURES = [["moves", "Tank Movements"], ["days", "Tank-Days"], ["cost", "Cost"], ["net", "Gross Profit"], ["ppd", "Profit / Tank-Day"],
+  ["det", "Detention & Demurrage"], ["rent", "Tank Rent"], ["dwell", "Avg Depot Days"]];
 
 function renderTla() {
   if (!tu.data || !tla.map) return;
-  const C = tla.calc = tlaCompute(), dash = '<span class="dash">—</span>';
-  const all = [...C.lanes.values()], real = all.filter((r) => !TLA_OTHER.includes(r.name)), other = TLA_OTHER.map((n) => C.lanes.get(n)).filter(Boolean);
+  const C = tla.calc = tlaCompute(), dash = '<span class="dash">—</span>', ms = C.ms;
+  const all = [...C.lanes.values()], other = TLA_OTHER.map((n) => C.lanes.get(n)).filter(Boolean);
+  const q = (tla.q || "").trim().toLowerCase();
+  let real = all.filter((r) => !TLA_OTHER.includes(r.name));
   const key = tla.rank, val = (r) => (key === "ppd" ? r.ppd ?? -Infinity : r[key]);
   real.sort((a, b) => val(b) - val(a) || b.rev - a.rev);
   // best / worst: among lanes with tank movements in the months
   const ranked = real.filter((r) => r.moves > 0), best = new Set(ranked.slice(0, 3).map((r) => r.name)), worst = new Set(ranked.length > 5 ? ranked.slice(-3).map((r) => r.name) : []);
   const tot = (k) => all.reduce((a, r) => a + r[k], 0);
-  const T = { moves: tot("moves"), days: tot("days"), rev: tot("rev"), cost: tot("cost"), det: tot("det"), rent: tot("rent") }; T.net = T.rev - T.cost; T.ppd = T.days ? T.net / T.days : null;
+  const T = { name: "", moves: tot("moves"), days: tot("days"), rev: tot("rev"), cost: tot("cost"), det: tot("det"), rent: tot("rent"), dwell: all.flatMap((r) => r.dwell), m: {} };
+  T.net = T.rev - T.cost; T.ppd = T.days ? T.net / T.days : null;
+  for (const k of ["moves", "days", "rev", "cost", "det", "rent"]) T.m[k] = Object.fromEntries(ms.map((mo) => [mo, all.reduce((a, r) => a + r.m[k][mo], 0)]));
   const range = `${monthLabel(tla.from)} – ${monthLabel(tla.to)}`;
-  const closed = C.stays.filter((s) => s.to && s.to >= C.fromD && s.to <= C.toD);
-  const avgDwell = closed.length ? closed.reduce((a, s) => a + s.days, 0) / closed.length : null;
+  const avgDwell = T.dwell.length ? T.dwell.reduce((a, v) => a + v, 0) / T.dwell.length : null;
   $("tlaSub").textContent = "";
   const card = (lbl, v, note, color, tip = "") => `<div class="kpi" style="border-top-color:${color};cursor:default"${tip ? ` title="${esc(tip)}"` : ""}><div class="lbl">${lbl}</div><div class="val">${v}</div><div class="note muted">${note}</div></div>`;
   $("tlaKpis").innerHTML = card("Tank Movements", n0(T.moves), `${n0(ranked.length)} lanes with loadings · ${range}`, "#1E3A8A", "LOADED FULL movements in the months")
@@ -4660,41 +4663,58 @@ function renderTla() {
     + card("Cost", tuM(T.cost), range, "#C24A2E", tuFull(T.cost))
     + card("Gross Profit", tuM(T.net), T.rev ? `${((100 * T.net) / T.rev).toFixed(1)}% of revenue` : range, "#2C4E82", tuFull(T.net))
     + card("Profit per Tank-Day", T.ppd == null ? "—" : tlaPpd(T.ppd).replace(/<[^>]+>/g, ""), `${n0(T.days)} tank-days in the fleet`, "#7B5EA7")
-    + card("Avg Depot Days", avgDwell == null ? "—" : avgDwell.toFixed(0), `${n0(closed.length)} depot stays ended after a shipment`, "#D98E04", "Days a tank stayed in the depot after a shipment before it moved again (stays that ended in the months)");
-  // depot days per lane (stays that ended in the months)
-  const dw = new Map(); for (const s of closed) { if (!dw.has(s.lane)) dw.set(s.lane, []); dw.get(s.lane).push(s.days); }
-  const cell = (v, cls = "") => `<td${cls ? ` class="${cls}"` : ""}>${v}</td>`;
-  const money = (v) => (Math.round(v) ? tlaMoney(v) : dash);
-  const pn = (v) => (v > 0.5 ? "pos" : v < -0.5 ? "neg" : "");
-  // every number opens what it is made of (user, 2 Dec 2026): data-k = measure, data-l = lane ("" = all), data-m = month ("" = the range)
-  const rowCells = (r, mo) => {
-    const g = (k) => (mo ? r.m[k][mo] : r[k]), net = g("rev") - g("cost"), days = g("days"), ppd = days ? net / days : null;
-    const ds = mo ? null : r.name === "Grand Total" ? closed.map((s) => s.days) : dw.get(r.name);
-    const lk = r.name === "Grand Total" ? "" : r.name;
-    const b = (k, txt) => (txt === dash || txt === "" ? txt : `<button class="num" data-tk="${k}" data-tl="${esc(lk)}" data-tm="${mo}">${txt}</button>`);
-    return cell(b("moves", g("moves") ? n0(g("moves")) : dash)) + cell(b("days", days ? n0(days) : dash)) + cell(b("rev", money(g("rev")))) + cell(b("cost", money(g("cost"))))
-      + cell(b("net", money(net)), pn(net)) + cell(b("net", tlaPpd(ppd)), ppd == null ? "" : pn(ppd)) + cell(b("det", money(g("det")))) + cell(b("rent", money(g("rent"))))
-      + cell(mo ? "" : b("dwell", ds && ds.length ? (ds.reduce((a, v) => a + v, 0) / ds.length).toFixed(0) : dash));
+    + card("Avg Depot Days", avgDwell == null ? "—" : avgDwell.toFixed(0), `${n0(T.dwell.length)} depot stays ended after a shipment`, "#D98E04", "Days a tank stayed in the depot after a shipment before it moved again (stays that ended in the months)");
+
+  // one value of a measure for a row, month mo ("" = the range)
+  const value = (r, k, mo) => {
+    const g = (f) => (mo ? r.m[f][mo] : r[f]);
+    if (k === "net") return g("rev") - g("cost");
+    if (k === "ppd") { const d = g("days"); return d ? (g("rev") - g("cost")) / d : null; }
+    if (k === "dwell") return mo ? null : r.dwell.length ? r.dwell.reduce((a, v) => a + v, 0) / r.dwell.length : null;
+    return g(k);
   };
-  const head = `<thead><tr><th class="nm">Trade Lane</th><th>Tank Movements</th><th>Tank-Days</th><th>Revenue</th><th>Cost</th><th>Gross Profit</th><th>Profit / Tank-Day</th><th>Detention &amp; Demurrage</th><th>Tank Rent Revenue</th><th>Avg Depot Days</th></tr></thead>`;
-  const laneRow = (r, cls) => {
-    const open = tla.open.has(r.name), tags = TLA_OTHER.includes(r.name) ? "" : (best.has(r.name) ? '<span class="tla-tag best">Best</span>' : "") + (worst.has(r.name) ? '<span class="tla-tag worst">Worst</span>' : "")
-      + (r.det > r.rent && r.det > 0 ? '<span class="tla-tag det" title="Detention revenue is more than tank rent revenue">Detention &gt; Rent</span>' : "");
-    let h = `<tr${cls ? ` class="${cls}"` : ""}><td class="nm" title="${esc(r.name)}"><button class="tg" data-tla="${esc(r.name)}" aria-expanded="${open}">${open ? "−" : "+"}</button>${esc(r.name)}${tags}</td>${rowCells(r, "")}</tr>`;
-    if (open) for (const mo of C.ms) h += `<tr class="tla-mo"><td class="nm">${monthLabel(mo)}</td>${rowCells(r, mo)}</tr>`;
+  const fmt = (k, v) => (v == null || (!["ppd", "dwell"].includes(k) && !Math.round(v)) ? dash
+    : k === "ppd" ? tlaPpd(v) : k === "dwell" ? v.toFixed(0) : ["moves", "days"].includes(k) ? n0(v) : tlaMoney(v));
+  // every number opens what it is made of: data-tk measure, data-tl lane, data-tp port pair, data-tm month
+  const num = (r, k, mo, lane, port) => {
+    const v = value(r, k, mo), t = fmt(k, v), cls = (k === "net" || k === "ppd") && v ? (v < -0.5 ? "neg" : v > 0.5 ? "pos" : "") : "";
+    const tk = k === "ppd" ? "net" : k;
+    return `<td${cls ? ` class="${cls}"` : ""}>${t === dash ? t : `<button class="num" data-tk="${tk}" data-tl="${esc(lane)}"${port != null ? ` data-tp="${esc(port)}"` : ""} data-tm="${mo}">${t}</button>`}</td>`;
+  };
+  const cells = (r, k, lane, port) => num(r, k, "", lane, port).replace("<td", '<td class="gt"').replace('class="gt" class="', 'class="gt ') + ms.map((mo) => num(r, k, mo, lane, port)).join("");
+  const metricRows = (r, cls, lane, port) => TLA_MEASURES.map(([k, h]) => `<tr class="lmet ${cls}"><td class="name">${h}</td>${cells(r, k, lane, port)}</tr>`).join("");
+  const tags = (r) => TLA_OTHER.includes(r.name) ? "" : (best.has(r.name) ? '<span class="tla-tag best">Best</span>' : "") + (worst.has(r.name) ? '<span class="tla-tag worst">Worst</span>' : "")
+    + (r.det > r.rent && r.det > 0 ? '<span class="tla-tag det" title="Detention & demurrage revenue is more than tank rent revenue">Detention &gt; Rent</span>' : "");
+  const laneHit = (r) => !q || r.name.toLowerCase().includes(q) || [...r.ports.keys()].some((p) => p.toLowerCase().includes(q));
+  const laneRows = (r, cls) => {
+    const open = !!q || tla.open.has(r.name);
+    let h = `<tr class="lane0${cls ? " " + cls : ""}"><td class="name" title="${esc(r.name)}"><button class="tg" data-tla="${esc(r.name)}" aria-expanded="${open}">${open ? "−" : "+"}</button>${esc(r.name)}${tags(r)}</td>${cells(r, "rev", r.name)}</tr>`;
+    if (!open) return h;
+    h += metricRows(r, "lm1", r.name);
+    const ports = [...r.ports.values()].filter((p) => p.rev || p.cost || p.moves || p.days).sort((a, b) => (a.name === C.NOP) - (b.name === C.NOP) || b.rev - a.rev || b.moves - a.moves);
+    if (ports.length === 1 && ports[0].name === C.NOP) return h;   // Sub-lease / No lane / Not on any tank have no port pairs
+    for (const p of ports) {
+      const pk = r.name + "|" + p.name, pOpen = tla.portsOpen.has(pk);
+      h += `<tr class="lane1"><td class="name" title="${esc(p.name)}"><button class="tg" data-tlap="${esc(pk)}" aria-expanded="${pOpen}">${pOpen ? "−" : "+"}</button>${esc(p.name)}`
+        + `${p.moves ? `<span class="tk-n">${n0(p.moves)} tank${p.moves === 1 ? "" : "s"}</span>` : ""}</td>${cells(p, "rev", r.name, p.name)}</tr>`;
+      if (pOpen) h += metricRows(p, "lm2", r.name, p.name);
+    }
     return h;
   };
-  const gt = { ...T, name: "Grand Total", m: {} };
-  for (const k of ["moves", "days", "rev", "cost", "det", "rent"]) gt.m[k] = Object.fromEntries(C.ms.map((mo) => [mo, all.reduce((a, r) => a + r.m[k][mo], 0)]));
-  $("tlaTable").innerHTML = head + "<tbody>"
-    + `<tr class="tla-gt"><td class="nm">Grand Total</td>${rowCells(gt, "")}</tr>`
-    + real.map((r) => laneRow(r, "")).join("")
-    + (other.length ? `<tr class="tla-sec"><td class="nm" colspan="10">Not a trade lane</td></tr>` + other.map((r) => laneRow(r, "tla-other")).join("") : "")
+  const gtOpen = tla.open.has("__gt");
+  $("tlaTable").className = "lanes";
+  $("tlaTable").innerHTML = `<thead><tr><th>Trade Lane</th><th class="gt">Grand Total</th>${ms.map((mo) => `<th>${monthLabel(mo).replace("-", " ")}</th>`).join("")}</tr></thead><tbody>`
+    + `<tr class="ltot"><td class="name"><button class="tg" data-tla="__gt" aria-expanded="${gtOpen}">${gtOpen ? "−" : "+"}</button>Total Revenue</td>${cells(T, "rev", "")}</tr>`
+    + (gtOpen ? metricRows(T, "lm1", "") : "")
+    + real.filter(laneHit).map((r) => laneRows(r, "")).join("")
+    + (other.length ? `<tr class="tla-sec"><td class="name">Not a trade lane</td><td class="gt"></td>${ms.map(() => "<td></td>").join("")}</tr>` + other.filter(laneHit).map((r) => laneRows(r, "tla-other")).join("") : "")
     + "</tbody>";
-  $("tlaLaneSub").textContent = `${n0(real.length)} trade lanes · ${range} · ranked by ${$("tlaRank").selectedOptions[0].textContent.toLowerCase()} · + for the months`;
+  const lanesShown = real.map((r) => r.name);
+  $("tlaToggleAll").textContent = lanesShown.length && lanesShown.every((n) => tla.open.has(n)) ? "Collapse all" : "Expand all";
+  $("tlaLaneSub").textContent = `Revenue per month by trade lane, ranked by ${$("tlaRank").selectedOptions[0].textContent.toLowerCase()} · + for tank movements, cost, gross profit and the POL → POD pairs · click any number for what it is made of`;
   $("tlaFoot").innerHTML = "Tank movements = LOADED FULL movements in the months (lane from the POL / POD). A tank's days from one loading to the next belong to that "
-    + "loading's lane (sub lease time to Sub-lease, time before a first loading to No lane); tank-days are the Tank Utilisation fleet days. Revenue and cost "
-    + "with a BL or job go to its lane; lines without one (lease rent, cleaning, storage, lift on/off …) go to the trip the tank was on at the invoice date. "
+    + "loading's lane and POL → POD (sub lease time to Sub-lease, time before a first loading to No lane); tank-days are the Tank Utilisation fleet days. Revenue and cost "
+    + "with a BL or job go to its lane and POL → POD; lines without one (lease rent, cleaning, storage, lift on/off …) go to the trip the tank was on at the invoice date. "
     + "Detention / Tank Rent from the charge mapping sheet baskets (Detention & Demurrage, Tank Rent). Avg depot days = days a tank stayed in the depot after "
     + "a shipment before it moved again (stays that ended in the months). Best / Worst = top and bottom 3 lanes with loadings by the Rank by measure.";
   tlaRecon(T);
@@ -4717,7 +4737,14 @@ function tlaRecon(T) {
 }
 $("tlaTable").onclick = (e) => {
   const b = e.target.closest("[data-tla]"); if (b) { const k = b.dataset.tla; tla.open.has(k) ? tla.open.delete(k) : tla.open.add(k); return renderTla(); }
-  const n = e.target.closest("[data-tk]"); if (n) openTlaDetail({ k: n.dataset.tk, lane: n.dataset.tl, mo: n.dataset.tm });
+  const p = e.target.closest("[data-tlap]"); if (p) { const k = p.dataset.tlap; tla.portsOpen.has(k) ? tla.portsOpen.delete(k) : tla.portsOpen.add(k); return renderTla(); }
+  const n = e.target.closest("[data-tk]"); if (n) openTlaDetail({ k: n.dataset.tk, lane: n.dataset.tl, port: n.dataset.tp, mo: n.dataset.tm });
+};
+$("tlaQ").oninput = (e) => { tla.q = e.target.value; renderTla(); };
+$("tlaToggleAll").onclick = () => {
+  const ls = [...tla.calc.lanes.keys()].filter((n) => !TLA_OTHER.includes(n));
+  if (ls.length && ls.every((n) => tla.open.has(n))) { for (const n of ls) tla.open.delete(n); } else for (const n of ls) tla.open.add(n);
+  renderTla();
 };
 // ---- detail pop-up: the records behind a number
 const TLA_K = { moves: "Tank Movements", days: "Tank-Days", rev: "Revenue", cost: "Cost", net: "Revenue and Cost", det: "Detention & Demurrage", rent: "Tank Rent Revenue", dwell: "Depot Stays" };
@@ -4725,7 +4752,7 @@ function openTlaDetail(f) { tla.drill = f; tla.drillQ = ""; $("tdSearch").value 
 function closeTlaDetail() { $("tlaOverlay").classList.add("hidden"); tla.drill = null; }
 function tlaDetailRows() {
   const f = tla.drill, C = tla.calc, q = tla.drillQ.trim().toLowerCase();
-  const inL = (x) => (!f.lane || x.lane === f.lane) && (!f.mo || x.mo === f.mo);
+  const inL = (x) => (!f.lane || x.lane === f.lane) && (f.port == null || x.port === f.port) && (!f.mo || x.mo === f.mo);
   const hit = (vals) => !q || vals.some((v) => String(v ?? "").toLowerCase().includes(q));
   if (f.k === "moves") return C.recs.loads.filter((x) => inL(x) && hit([x.c, x.pol, x.pod, x.lane, x.loc])).sort((a, b) => b.date.localeCompare(a.date) || a.c.localeCompare(b.c));
   if (f.k === "days") {   // one row per tank: its days on the lane in the range / month
@@ -4735,7 +4762,7 @@ function tlaDetailRows() {
   }
   if (f.k === "dwell") {
     const key = (s) => (f.by === "depot" ? s.depot : s.lane);
-    return C.stays.filter((s) => (f.key === undefined ? (!f.lane || s.lane === f.lane) : key(s) === f.key))
+    return C.stays.filter((s) => (f.key === undefined ? (!f.lane || s.lane === f.lane) && (f.port == null || s.port === f.port) : key(s) === f.key))
       .filter((s) => (f.w === "now" ? !s.to : f.w === "over" ? !s.to && s.days > tla.stuckDays : s.to && s.to >= C.fromD && s.to <= C.toD))
       .filter((s) => hit([s.c, s.depot, s.lane, s.next])).sort((a, b) => b.days - a.days || a.c.localeCompare(b.c));
   }
@@ -4743,7 +4770,7 @@ function tlaDetailRows() {
     .filter((x) => hit([x.c, x.no, x.ch, x.ref, x.v, x.via])).sort((a, b) => b.date.localeCompare(a.date) || a.no.localeCompare(b.no));
 }
 function renderTlaDetail() {
-  const f = tla.drill, rows = tlaDetailRows(), dash = '<span class="dash">—</span>', where = f.k === "dwell" && f.key !== undefined ? f.key : f.lane || "All lanes";
+  const f = tla.drill, rows = tlaDetailRows(), dash = '<span class="dash">—</span>', where = f.k === "dwell" && f.key !== undefined ? f.key : f.port ? `${f.lane} › ${f.port}` : f.lane || "All lanes";
   const when = f.mo ? monthLabel(f.mo) : `${monthLabel(tla.from)} – ${monthLabel(tla.to)}`;
   $("tdTitle").textContent = `${where} › ${f.k === "dwell" ? { ended: "Depot stays ended", now: "In depot now", over: `In depot over ${tla.stuckDays} days` }[f.w || "ended"] : TLA_K[f.k]}`;
   let head, body, sub;

@@ -1321,19 +1321,21 @@ async function syncLog(user) {
 //          each country's region from the trade lane sheet) — the same lane as Performance → Trade Lane Detail
 //   ports  "POL|POD" of a LOADED FULL movement -> trade lane, from tblJob (only when every job with those ports agrees),
 //          else from tblBL's POL / POD countries (same rule)
+//   refPort BL / job number -> "POL → POD" of its invoices (the same port pair as Trade Lane Detail)
 //   charge charge name -> [revenue category, basket] from the charge mapping sheet (Detention / Tank Rent)
 //   depot  depot name -> country (SARFD only; countries the depot report fills in by similarity are left out)
 async function laneMap() {
   if (g._sarLaneMap && Date.now() - g._sarLaneMap.at < 10 * 60 * 1000) return g._sarLaneMap.data;
   const data = (async () => {
     const db = await getDb();
-    const [tradelanes, jobs, invs, mappings, depots, blHeads] = await Promise.all([
+    const [tradelanes, jobs, invs, mappings, depots, blHeads, invPorts] = await Promise.all([
       db.collection("tradelaneMappings").find({}, { projection: { tradelane: 1 } }).toArray(),
       db.collection("tblJob").find({ jobNo: { $nin: [null, ""] } }, { projection: { _id: 0, jobNo: 1, originCountryName: 1, destinationCountryName: 1, polName: 1, podName: 1 } }).toArray(),
       db.collection("tblInvoice").find({ recordType: "H", jobNo: { $nin: [null, ""] } }, { projection: { _id: 0, blNo: 1, jobNo: 1 } }).toArray(),
       db.collection("chargeMappings").find({}, { projection: { _id: 0, chargeName: 1, revenueCategory: 1, basket: 1 } }).toArray(),
       buildDepots(db),
       db.collection("tblBL").find({ recordType: "H" }, { projection: { _id: 0, polName: 1, podName: 1, polCountryName: 1, podCountryName: 1 } }).toArray(),
+      db.collection("tblInvoice").find({ polName: { $nin: [null, ""] }, podName: { $nin: [null, ""] } }, { projection: { _id: 0, blNo: 1, jobNo: 1, polName: 1, podName: 1 } }).toArray(),
     ]);
     const regionOf = new Map(tradelanes.map((x) => [x._id, s(x.tradelane)]));
     const region = (c) => regionOf.get(countryKey(c)) || c;
@@ -1359,9 +1361,14 @@ async function laneMap() {
     const ports = {};
     for (const [k, v] of blPortLane) if (v) ports[k] = v;
     for (const [k, v] of portLane) if (v) ports[k] = v;   // tblJob first
+    const refPort = {};
+    for (const i of invPorts) {
+      const v = `${s(i.polName).toUpperCase()} → ${s(i.podName).toUpperCase()}`;
+      for (const k of [s(i.blNo).toUpperCase(), i.jobNo == null ? "" : String(i.jobNo).trim().toUpperCase()]) if (k && !refPort[k]) refPort[k] = v;
+    }
     const charge = {}; for (const m of mappings) charge[normCharge(m.chargeName)] = [s(m.revenueCategory), s(m.basket)];
     const depot = {}; for (const [k, d] of Object.entries(depots)) if (d.country && !(d.filled || []).includes("country")) depot[k] = d.country;
-    return { ref, ports, charge, depot };
+    return { ref, refPort, ports, charge, depot };
   })();
   g._sarLaneMap = { at: Date.now(), data };
   data.catch(() => { g._sarLaneMap = undefined; });
