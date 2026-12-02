@@ -242,13 +242,20 @@ async function buildSales(db, mappings, lastSync, tradelanes = [], parties) {
     });
   }
   lines.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  return { lines, lastSync, generatedAt: new Date().toISOString() };
+  // Tanks per BL (tblBL container rows) for the BLs on a POL → POD lane: Trade Lane Detail shows tanks moved per port pair
+  const laneBls = [...new Set(lines.filter((l) => l.lane).map((l) => l.blNo.toUpperCase()))];
+  const blTanks = {};
+  for (const b of await db.collection("tblBL").aggregate([
+    { $match: { recordType: "D", blNo: { $in: laneBls }, container_containerNo: { $nin: [null, ""] } } },
+    { $group: { _id: { $toUpper: { $trim: { input: "$blNo" } } }, t: { $addToSet: { $toUpper: { $trim: { input: "$container_containerNo" } } } } } },
+  ]).toArray()) blTanks[b._id] = b.t.length;
+  return { lines, blTanks, lastSync, generatedAt: new Date().toISOString() };
 }
 
 // The Atlas cluster downloads slowly (~100 KB/s), so the built dataset is kept gzipped in
 // `dashboardCache` and rebuilt only after a new tblInvoice sync or a charge-mapping change.
 const TTL_MS = 2 * 60 * 1000;
-const SNAPSHOT_ID = "sales-html-v9";
+const SNAPSHOT_ID = "sales-html-v10";
 
 async function salesDataset() {
   if (g._sarSales && Date.now() - g._sarSales.at < TTL_MS) return g._sarSales.data;
@@ -257,7 +264,7 @@ async function salesDataset() {
     const [mappings, last, tradelanes, parties] = await Promise.all([
       db.collection("chargeMappings").find({}, { projection: { _id: 0, chargeName: 1, revenueCategory: 1, basket: 1 } }).toArray(),
       db.collection("sarfdSyncHistory").findOne(
-        { table: "tblInvoice", status: { $in: ["success", "warning"] }, rowsInserted: { $gt: 0 } },
+        { table: { $in: ["tblInvoice", "tblBL"] }, status: { $in: ["success", "warning"] }, rowsInserted: { $gt: 0 } },
         { sort: { startedAt: -1 }, projection: { startedAt: 1 } }),
       db.collection("tradelaneMappings").find({}, { projection: { tradelane: 1 } }).toArray(),
       loadParties(db),

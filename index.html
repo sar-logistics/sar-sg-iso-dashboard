@@ -260,6 +260,7 @@
   #detailTable.lanes tbody td.gt { background: var(--grand); }
   #detailTable.lanes thead th:nth-child(2) { z-index: 5; }
   #detailTable.lanes tfoot td:nth-child(2) { z-index: 4; }
+  #detailTable.lanes .tk-n { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: #E8EEF9; color: var(--ink-soft); font-size: 11px; font-weight: 600; white-space: nowrap; }
   #detailTable.lanes tbody tr.ltot td { background: var(--grand); font-weight: 700; font-size: 13px; border-bottom: 2px solid #C7DAF3; }
   #detailTable.lanes tbody td[colspan] { position: static; width: auto; max-width: none; }
   #detailTable:not(.pivot) td.gt { background: var(--grand); font-weight: 700; }
@@ -1969,7 +1970,7 @@ async function loadData(withUser) {
     // the Charges filter opens on every charge (the "Default" button still picks the 5 main ones); a refresh keeps
     // the selection, and "all" stays all even when new charges arrive
     const wasAll = !state.lines.length || allChargesOn();
-    state.lines = sales.data.lines; state.lastSync = sales.data.lastSync;
+    state.lines = sales.data.lines; state.lastSync = sales.data.lastSync; state.blTanks = sales.data.blTanks || {};
     if (wasAll) state.charges = new Set(allCharges());
     $("dataError").classList.add("hidden");
     showSynced();
@@ -2309,6 +2310,9 @@ function renderTable() {
   const q = state.detailQ.toLowerCase();
   // Trade lanes open into their POL → POD port pairs (+ on a lane); a search also matches port pairs and opens the lane
   const portsOf = (lane) => trendTable(inPeriod().filter((l) => laneOf(l) === lane), (l) => l.lane || "(No POL / POD)", buckets, gr).rows;
+  // tanks moved on a port pair = tanks on its BLs invoiced in the period (SARFD tblBL), each BL counted once (user, 2 Dec 2026)
+  const tanksOf = (lane, port) => { const bls = new Set(inPeriod().filter((l) => laneOf(l) === lane && l.lane === port && l.blNo).map((l) => l.blNo.toUpperCase()));
+    let n = 0; for (const b of bls) n += state.blTanks?.[b] || 0; return n; };
   const portHit = (r) => !isAgent && r.name !== NO_LANE && portsOf(r.name).some((p) => p.name.toLowerCase().includes(q));
   const filtered = q ? rows.filter((r) => r.name.toLowerCase().includes(q) || portHit(r)) : rows;
   const main = filtered.filter((r) => r.name !== NO_LANE), noLane = filtered.filter((r) => r.name === NO_LANE);
@@ -2341,7 +2345,8 @@ function renderTable() {
        let html = `<tr class="${r.others || r.name === NO_LANE ? "recon" : canOpen ? "lane0" : ""}"><td class="name" title="${esc(r.name)}">${tg}${esc(r.name)}</td>${row(r.cells, r.total, (v, b) => cell(v, rowName(r), b))}</tr>`;
        if (open) for (const p of portsOf(r.name)) {
          const pc = (v, b) => `<td>${v ? `<button class="num${v < 0 ? " neg" : ""}" data-n="${esc(r.name)}" data-p="${esc(p.name)}" data-b="${b ?? ""}">${money(v)}</button>` : '<span class="dash">–</span>'}</td>`;
-         html += `<tr class="lane1"><td class="name" title="${esc(p.name)}">${esc(p.name)}</td>${row(p.cells, p.total, pc)}</tr>`;
+         const tk = tanksOf(r.name, p.name), tkTxt = tk ? ` (${n0(tk)} tank${tk === 1 ? "" : "s"})` : "";
+         html += `<tr class="lane1"><td class="name" title="${esc(p.name + tkTxt)}">${esc(p.name)}${tk ? `<span class="tk-n">${n0(tk)} tank${tk === 1 ? "" : "s"}</span>` : ""}</td>${row(p.cells, p.total, pc)}</tr>`;
        }
        return html;
      }).join("")
