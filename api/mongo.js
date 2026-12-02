@@ -1315,6 +1315,59 @@ async function syncLog(user) {
   };
 }
 
+// ---------------------------------------------------------------- TradeLane Analysis lookups (Tank Insights)
+// The page reuses the Tank Utilisation data (dataset "tanks") so its totals reconcile; this adds what that data lacks:
+//   ref    BL / job number on an invoice line -> trade lane: the invoice's job (tblJob origin / destination country,
+//          each country's region from the trade lane sheet) — the same lane as Performance → Trade Lane Detail
+//   ports  "POL|POD" of a LOADED FULL movement -> trade lane, from tblJob (only when every job with those ports agrees),
+//          else from tblBL's POL / POD countries (same rule)
+//   charge charge name -> [revenue category, basket] from the charge mapping sheet (Detention / Tank Rent)
+//   depot  depot name -> country (SARFD only; countries the depot report fills in by similarity are left out)
+async function laneMap() {
+  if (g._sarLaneMap && Date.now() - g._sarLaneMap.at < 10 * 60 * 1000) return g._sarLaneMap.data;
+  const data = (async () => {
+    const db = await getDb();
+    const [tradelanes, jobs, invs, mappings, depots, blHeads] = await Promise.all([
+      db.collection("tradelaneMappings").find({}, { projection: { tradelane: 1 } }).toArray(),
+      db.collection("tblJob").find({ jobNo: { $nin: [null, ""] } }, { projection: { _id: 0, jobNo: 1, originCountryName: 1, destinationCountryName: 1, polName: 1, podName: 1 } }).toArray(),
+      db.collection("tblInvoice").find({ recordType: "H", jobNo: { $nin: [null, ""] } }, { projection: { _id: 0, blNo: 1, jobNo: 1 } }).toArray(),
+      db.collection("chargeMappings").find({}, { projection: { _id: 0, chargeName: 1, revenueCategory: 1, basket: 1 } }).toArray(),
+      buildDepots(db),
+      db.collection("tblBL").find({ recordType: "H" }, { projection: { _id: 0, polName: 1, podName: 1, polCountryName: 1, podCountryName: 1 } }).toArray(),
+    ]);
+    const regionOf = new Map(tradelanes.map((x) => [x._id, s(x.tradelane)]));
+    const region = (c) => regionOf.get(countryKey(c)) || c;
+    const jobLane = new Map(), portLane = new Map();
+    for (const j of jobs) {
+      const o = tidyCountry(j.originCountryName), d = tidyCountry(j.destinationCountryName), k = String(j.jobNo).trim().toUpperCase();
+      if (!o || !d) continue;
+      const lane = `${region(o)} → ${region(d)}`;
+      if (!jobLane.has(k)) jobLane.set(k, lane);
+      const pk = `${s(j.polName).toUpperCase()}|${s(j.podName).toUpperCase()}`;
+      if (pk !== "|") portLane.set(pk, portLane.has(pk) && portLane.get(pk) !== lane ? null : lane);
+    }
+    const ref = {};
+    for (const [k, v] of jobLane) ref[k] = v;
+    for (const i of invs) { const b = s(i.blNo).toUpperCase(), l = jobLane.get(String(i.jobNo).trim().toUpperCase()); if (b && l && !ref[b]) ref[b] = l; }
+    const blPortLane = new Map();
+    for (const b of blHeads) {
+      const o = tidyCountry(b.polCountryName), d = tidyCountry(b.podCountryName), pk = `${s(b.polName).toUpperCase()}|${s(b.podName).toUpperCase()}`;
+      if (!o || !d || pk === "|") continue;
+      const lane = `${region(o)} → ${region(d)}`;
+      blPortLane.set(pk, blPortLane.has(pk) && blPortLane.get(pk) !== lane ? null : lane);
+    }
+    const ports = {};
+    for (const [k, v] of blPortLane) if (v) ports[k] = v;
+    for (const [k, v] of portLane) if (v) ports[k] = v;   // tblJob first
+    const charge = {}; for (const m of mappings) charge[normCharge(m.chargeName)] = [s(m.revenueCategory), s(m.basket)];
+    const depot = {}; for (const [k, d] of Object.entries(depots)) if (d.country && !(d.filled || []).includes("country")) depot[k] = d.country;
+    return { ref, ports, charge, depot };
+  })();
+  g._sarLaneMap = { at: Date.now(), data };
+  data.catch(() => { g._sarLaneMap = undefined; });
+  return data;
+}
+
 // ---------------------------------------------------------------- BL movements (Trade Lane Detail)
 // Tank movements on one BL, from SARFD tblContainerMovement (export or import BL = the BL), oldest first per tank.
 // Rows: [tank, activity, date-time, from, to, vessel, voyage]
@@ -1342,6 +1395,7 @@ export async function runRequest(body, user) {
   }
   if (body.dataset === "sales") return salesDataset();
   if (body.dataset === "blMoves") return blMoves(body);
+  if (body.dataset === "laneMap") return laneMap();
   if (body.dataset === "mr") return mrDataset();
   if (body.dataset === "deploy") return deployDataset();
   if (body.dataset === "quotations") return quotationsDataset();
