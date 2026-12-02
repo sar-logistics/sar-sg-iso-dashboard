@@ -512,6 +512,9 @@
   .fin-table th.gt, .fin-table td.gt { background: #F0F4FF; font-weight: 700; }
   .fin-table th.due, .fin-table td.due { background: #FFF6E8; font-weight: 700; }
   .fin-table tr.fgt td, .fin-table tr.fgt td.gt, .fin-table tr.fgt td.due { background: var(--grand); font-weight: 700; font-size: 13px; border-bottom: 2px solid #C7DAF3; }
+  .fin-table tr.fgrp td, .fin-table tr.fgrp td.gt, .fin-table tr.fgrp td.due { background: #EEF2FA; font-weight: 700; color: var(--ink); border-top: 1px solid #C7DAF3; }
+  .fin-table tr.fgrp td.txt { text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+  .fin-table tr.fin-ic td.party { padding-left: 20px; }
   .fin-table td.rem { width: 100%; min-width: 90px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-soft); font-size: 12px; }
   .fin-table .neg, .fin-table .neg .num { color: var(--ink); }
   .fin-table th.acc, .fin-table td.acc { background: #F7F3FC; }
@@ -4051,6 +4054,13 @@ const finAgeLabel = (age) => age ? FIN_COLS.find(([k]) => k === age)[1] : "All";
 const finAgeIs = (d, age) => !age || (age === "due" ? finAge(d) !== "nd" : finAge(d) === age);
 const finAge = (d) => { const o = overdueDays(d); return o <= 0 ? "nd" : o <= 30 ? "d0" : o <= 60 ? "d30" : o <= 90 ? "d60" : "d90"; };
 const remKey = (side, party) => `${side}|${party.toUpperCase()}`;
+// Accounts Receivable: customers split into Intercompany Customers and Customers (user, 2 Dec 2026); names as shown on the dashboard
+const FIN_INTERCO = new Set(["SAR Logisolutions USA LLC", "SAR Transport Systems Pvt. Ltd.", "RTW GLOBAL LOGISTICS -Cr.", "SAR Logisolutions Canada Inc",
+  "RTW Logistics Inc", "SAR Logistics LLC", "SAR Global Logistics (Thailand) Ltd.", "Queentainer Co. Ltd.", "PT SAR Global Supply Chain Indonesia",
+  "PT RTW Global Supply Chain Indonesia", "SAR Canada"].map((n) => n.trim().toUpperCase()));
+const finIsIc = (party) => FIN_INTERCO.has((party || "").trim().toUpperCase());
+const FIN_GROUPS = [["ic", "Intercompany Customers"], ["cu", "Customers"]];
+const finGroupOf = (party) => (finIsIc(party) ? "ic" : "cu");
 
 async function loadFin() {
   $("finErr").classList.add("hidden");
@@ -4123,7 +4133,18 @@ function renderFin() {
     + card(FIN_AGES.find(([x]) => x === "d90")[1], sum.d90, `${n0(cnt.d90 || 0)} invoices${pctOf(sum.d90)}`, "#C24A2E", 'data-age="d90"');
 
   const cell = (v, party, age, cls = "") => `<td class="${cls}${v < 0 ? " neg" : ""}">${Math.abs(v) >= 0.005 ? `<button class="num" data-p="${esc(party)}"${age ? ` data-age="${age}"` : ""}>${usd2(v)}</button>` : ""}</td>`;
-  const body = rows.map((r) => `<tr><td class="txt party" title="${esc(r.party)}">${esc(r.party)}</td>${cell(r.total, r.party, "", "gt")}${FIN_COLS.map(([k]) => k === "due" ? cell(finDue(r), r.party, k, "due") : cell(r[k], r.party, k)).join("")}</tr>`).join("");   // Grand Total right after the party
+  const prow = (r, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td class="txt party" title="${esc(r.party)}">${esc(r.party)}</td>${cell(r.total, r.party, "", "gt")}${FIN_COLS.map(([k]) => k === "due" ? cell(finDue(r), r.party, k, "due") : cell(r[k], r.party, k)).join("")}</tr>`;   // Grand Total right after the party
+  let body;
+  if (fin.side === "ar") {   // Intercompany Customers, then Customers, each with a subtotal row
+    body = FIN_GROUPS.map(([g, label]) => {
+      const rs = rows.filter((r) => finGroupOf(r.party) === g); if (!rs.length) return "";
+      const st = { total: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) };
+      for (const r of rs) { for (const [k] of FIN_AGES) st[k] += r[k]; st.total += r.total; }
+      const gcell = (v, age, cls) => cell(v, "", age, cls).replace('class="num"', `class="num" data-grp="${g}"`);
+      return `<tr class="fgrp"><td class="txt">${label} (${n0(rs.length)})</td>${gcell(st.total, "", "gt")}${FIN_COLS.map(([k]) => k === "due" ? gcell(finDue(st), k, "due") : gcell(st[k], k, "")).join("")}</tr>`
+        + rs.map((r) => prow(r, "fin-ic")).join("");
+    }).join("");
+  } else body = rows.map((r) => prow(r)).join("");
   $("finTable").innerHTML = `<thead><tr><th class="txt">${S.party}</th><th class="gt">Grand Total</th>${FIN_COLS.map(([k, l]) => `<th${k === "due" ? ' class="due"' : ""}>${l}</th>`).join("")}</tr></thead>
     <tbody>${body ? `<tr class="fgt"><td class="txt">Grand Total (${n0(rows.length)})</td>${cell(sum.total, "", "", "gt").replace('class="num"', 'class="num" data-all="1"')}${FIN_COLS.map(([k]) => (k === "due" ? cell(finDue(sum), "", k, "due") : cell(sum[k], "", k)).replace('class="num"', 'class="num" data-all="1"')).join("")}</tr>` + body
       : '<tr><td colspan="8" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>'}</tbody>`;   // Grand Total on top, numbers open the invoices (user, 26 Nov)
@@ -4141,7 +4162,8 @@ $("finTable").onclick = (e) => {
   const ea = e.target.closest("[data-edit-acc]"); if (ea) { fin.editing = null; fin.editingAcc = ea.dataset.editAcc; return renderFin(); }
   const ac = e.target.closest("[data-acc-p]"); if (ac) return openAccDetail(ac.dataset.accP);
   const b = e.target.closest("button.num"); if (!b) return;
-  const { p, age, all } = b.dataset;
+  const { p, age, all, grp } = b.dataset;
+  if (grp) { const ps = new Set(finRows().filter((r) => finGroupOf(r.party) === grp).map((r) => r.party)); return openFinDocs(`${FIN_GROUPS.find(([g]) => g === grp)[1]} › ${finAgeLabel(age)}`, (d) => ps.has(d.party) && finAgeIs(d, age)); }
   if (all) { const ps = new Set(finRows().map((r) => r.party)); return openFinDocs(`Grand Total › ${finAgeLabel(age)}`, (d) => ps.has(d.party) && finAgeIs(d, age)); }
   openFinDocs(`${p} › ${finAgeLabel(age)}`, (d) => d.party === p && finAgeIs(d, age));
 };
@@ -4172,12 +4194,14 @@ $("finKpis").onclick = (e) => {
 };
 $("finXlsx").onclick = () => {
   const S = FIN_SIDES[fin.side], rows = finRows();
-  const pivot = rows.map((r) => ({ [S.party]: r.party, "Grand Total": +r.total.toFixed(2), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, +(k === "due" ? finDue(r) : r[k]).toFixed(2)])) }));
+  const ar = fin.side === "ar", cat = (p) => (ar ? { Category: FIN_GROUPS.find(([g]) => g === finGroupOf(p))[1] } : {});
+  if (ar) rows.sort((a, b) => (finGroupOf(a.party) === "ic" ? 0 : 1) - (finGroupOf(b.party) === "ic" ? 0 : 1));
+  const pivot = rows.map((r) => ({ ...cat(r.party), [S.party]: r.party, "Grand Total": +r.total.toFixed(2), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, +(k === "due" ? finDue(r) : r[k]).toFixed(2)])) }));
   const sum = (k) => +rows.reduce((t, r) => t + (k === "due" ? finDue(r) : r[k]), 0).toFixed(2);
-  pivot.push({ [S.party]: "Grand Total", "Grand Total": sum("total"), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, sum(k)])) });
+  pivot.push({ ...(ar ? { Category: "" } : {}), [S.party]: "Grand Total", "Grand Total": sum("total"), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, sum(k)])) });
   const parties = new Set(rows.map((r) => r.party));
-  const docs = finDocs().filter((d) => parties.has(d.party)).map(finDocRow);
-  writeXlsx(`SAR_${S.title.replace(/ /g, "_")}_${todayIso()}.xlsx`, [[S.table, pivot, [44, 16, 16, 16, 16, 16, 16, 16]], ["Invoices", docs, [40, 22, 20, 12, 12, 8, 12, 14, 14, 14, 18, 22, 10], 3]]);
+  const docs = finDocs().filter((d) => parties.has(d.party)).map((d) => ({ ...cat(d.party), ...finDocRow(d) }));
+  writeXlsx(`SAR_${S.title.replace(/ /g, "_")}_${todayIso()}.xlsx`, [[S.table, pivot, [...(ar ? [24] : []), 44, 16, 16, 16, 16, 16, 16, 16]], ["Invoices", docs, [...(ar ? [24] : []), 40, 22, 20, 12, 12, 8, 12, 14, 14, 14, 18, 22, 10], ar ? 4 : 3]]);
 };
 const finDocRow = (d) => ({ Party: d.party, "Reference No": d.ref, "Invoice No": d.invoiceNo, "Reference Date": new Date(d.date + "T00:00"), "Due Date": new Date(d.due + "T00:00"),
   "Credit Period": d.creditPeriod, "Overdue Days": overdueDays(d), "Invoice Amount": d.amount, "Adjusted Amount": d.adjusted, "Outstanding Amount": d.outstanding,
