@@ -4048,7 +4048,9 @@ const remKey = (side, party) => `${side}|${party.toUpperCase()}`;
 const FIN_INTERCO = new Set(["SAR Logisolutions USA LLC", "SAR Transport Systems Pvt. Ltd.", "RTW GLOBAL LOGISTICS -Cr.", "SAR Logisolutions Canada Inc",
   "RTW Logistics Inc", "SAR Logistics LLC", "SAR Global Logistics (Thailand) Ltd.", "Queentainer Co. Ltd.", "PT SAR Global Supply Chain Indonesia",
   "PT RTW Global Supply Chain Indonesia", "SAR Canada"].map((n) => n.trim().toUpperCase()));
-const finIsIc = (party) => FIN_INTERCO.has((party || "").trim().toUpperCase());
+// Intercompany for payables only: a normal customer in Accounts Receivable (user, 2 Dec 2026)
+const FIN_INTERCO_AP_ONLY = new Set(["QUEENTAINER CO. LTD."]);
+const finIsIc = (party) => { const k = (party || "").trim().toUpperCase(); return FIN_INTERCO.has(k) && !(fin.side === "ar" && FIN_INTERCO_AP_ONLY.has(k)); };
 const FIN_GROUP_LABELS = { ar: { cu: "Customers", ic: "Intercompany Customers" }, ap: { cu: "Vendors", ic: "Intercompany Vendors" } };
 const finGroups = () => [["cu", FIN_GROUP_LABELS[fin.side].cu], ["ic", FIN_GROUP_LABELS[fin.side].ic]];   // Intercompany last (user, 2 Dec 2026)
 const finGrpLabel = (g) => FIN_GROUP_LABELS[fin.side][g];
