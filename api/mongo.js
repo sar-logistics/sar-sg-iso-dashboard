@@ -571,7 +571,8 @@ async function mrDataset() {
 // One document per day (IST) in inventorySnapshots, saved from the M&R data the first time it is loaded that day and
 // again whenever newer data arrives, so the day keeps its latest picture (user, 26 Nov 2026: "start building trend from today").
 // Same columns as the Current Tank Inventory page (invCol / invDepots in index.html — keep in step):
-//   al = Empty allocated to shipper, av30 / av60 / av90 / av91 = Empty available by days since the last movement,
+//   al = Empty allocated to shipper, av30 / av60 / av90 / av91 / av121 / av366 = Empty available by days since the last movement
+//   (≤30, 31–60, 61–90, 91–120, 121–365, >365; the last two from 7 Dec 2026 — earlier days hold every >90 tank in av91),
 //   uc = under cleaning, ur = under repair, us = under survey. Country = the depot's country found in SARFD (else blank).
 // rows: [country, depot, column, [tank numbers]]
 const INV_SNAP = "inventorySnapshots";
@@ -583,7 +584,7 @@ function invColumn(t, today) {
   if (t.bucket !== "Empty") return null;
   if (t.activity.includes("ALLOCATED")) return "al";
   const d = t.date ? Math.max(0, Math.round((Date.parse(today) - Date.parse(t.date)) / 86400000)) : 0;
-  return d <= 30 ? "av30" : d <= 60 ? "av60" : d <= 90 ? "av90" : "av91";
+  return d <= 30 ? "av30" : d <= 60 ? "av60" : d <= 90 ? "av90" : d <= 120 ? "av91" : d <= 365 ? "av121" : "av366";
 }
 async function saveInventorySnapshot(db, payload) {
   const date = istDay(), coll = db.collection(INV_SNAP);
