@@ -3259,8 +3259,10 @@ $("tXlsx").onclick = () => {
 // ============================================================ Tank Inventory
 // Tanks at a depot (latest movement: empty allocated / available, cleaning, repair, survey), by depot.
 // Depot Country / Port / Agent / Billing Party are worked out from SARFD by the API (mr.data.depots).
-const INV_COLS = [["al", "AL"], ["av30", "<30"], ["av60", ">30"], ["av90", ">60"], ["av91", ">90"], ["uc", "UC"], ["ur", "UR"], ["us", "US"]];
-const INV_LABEL = { al: "Allocated (AL)", av30: "Available <30 days", av60: "Available 31–60 days", av90: "Available 61–90 days", av91: "Available >90 days",
+// AV >120 and >365 added (user, 7 Dec 2026): >90 = 91–120, >120 = 121–365, >365 = over a year
+const INV_COLS = [["al", "AL"], ["av30", "<30"], ["av60", ">30"], ["av90", ">60"], ["av91", ">90"], ["av121", ">120"], ["av366", ">365"], ["uc", "UC"], ["ur", "UR"], ["us", "US"]];
+const INV_LABEL = { al: "Allocated (AL)", av30: "Available <30 days", av60: "Available 31–60 days", av90: "Available 61–90 days", av91: "Available 91–120 days",
+                    av121: "Available 121–365 days", av366: "Available >365 days",
                     uc: "Under Cleaning (UC)", ur: "Under Repair (UR)", us: "Under Survey (US)" };
 const inv = { country: "", q: "", open: new Set() };   // countries collapsed by default (user, 26 Nov)
 const NO_COUNTRY = "(No country in SARFD)";
@@ -3272,7 +3274,7 @@ function invCol(t) {
   if (t.bucket !== "Empty") return null;
   if (t.activity.includes("ALLOCATED")) return "al";
   const d = idleDays(t) ?? 0;
-  return d <= 30 ? "av30" : d <= 60 ? "av60" : d <= 90 ? "av90" : "av91";
+  return d <= 30 ? "av30" : d <= 60 ? "av60" : d <= 90 ? "av90" : d <= 120 ? "av91" : d <= 365 ? "av121" : "av366";
 }
 
 async function loadInv(force) {
@@ -3339,7 +3341,8 @@ $("invViewToggle").onclick = (e) => { const b = e.target.closest("button[data-mo
 // Trend rows (user, 1 Dec): UC + UR + US together as "In Depot"; Available split by days since the last movement
 const INV_TREND = [["al", "Allocated (AL)", "#7B5EA7", ["al"]], ["av30", "Available <30 Days", "#1F8A4C", ["av30"]],
   ["av60", "Available >30 Days", "#D98E04", ["av60"]], ["av90", "Available >60 Days", "#E0712B", ["av90"]],
-  ["av91", "Available >90 Days", "#C24A2E", ["av91"]], ["indep", "In Depot (UC + UR + US)", "#0E9AA7", ["uc", "ur", "us"]]];
+  ["av91", "Available >90 Days", "#C24A2E", ["av91"]], ["av121", "Available >120 Days", "#9B2C2C", ["av121"]],
+  ["av366", "Available >365 Days", "#5B1A1A", ["av366"]], ["indep", "In Depot (UC + UR + US)", "#0E9AA7", ["uc", "ur", "us"]]];
 async function loadInvTrend() {
   try { invT.data = await api("/api/mongo", { dataset: "invTrend" }); invT.err = ""; }
   catch (e) { if (e.message === "signed out" || e.message === "no access") return; invT.err = e.message; }
@@ -3418,16 +3421,16 @@ function renderInv() {
 
   const card = (key, label, value, note, color) => `<button class="kpi" data-col="${key}" style="border-top-color:${color}"><div class="lbl">${label}</div><div class="val">${n0(value)}</div><div class="note muted">${note}</div></button>`;
   const pct = (v) => (grand.total ? `${(v / grand.total * 100).toFixed(1)}% of depot tanks` : "");
-  const avOld = grand.av60 + grand.av90 + grand.av91;
+  const avOld = grand.av60 + grand.av90 + grand.av91 + grand.av121 + grand.av366;
   $("invKpis").innerHTML = card("", "Tanks at Depots", grand.total, inv.country || "All countries", "#1E3A8A")
     + card("al", "Allocated (AL)", grand.al, pct(grand.al), "#7B5EA7")
     + card("av30", "Available <30 Days", grand.av30, pct(grand.av30), "#1F8A4C")
-    + card("avold", "Available >30 Days", avOld, `${n0(grand.av60)} >30 · ${n0(grand.av90)} >60 · ${n0(grand.av91)} >90`, "#D98E04")
+    + card("avold", "Available >30 Days", avOld, `${n0(grand.av60)} >30 · ${n0(grand.av90)} >60 · ${n0(grand.av91)} >90 · ${n0(grand.av121)} >120 · ${n0(grand.av366)} >365`, "#D98E04")
     + card("uc", "Under Cleaning (UC)", grand.uc, pct(grand.uc), "#0E9AA7")
     + card("urus", "Repair / Survey", grand.ur + grand.us, `${n0(grand.ur)} UR · ${n0(grand.us)} US`, "#C24A2E");
 
   const cell = (v, attrs, cls = "") => `<td class="${cls}">${v ? `<button class="num" ${attrs}>${n0(v)}</button>` : ""}</td>`;
-  const ageCls = (k) => (k === "av30" ? "av30" : k === "av60" ? "age30" : k === "av90" || k === "av91" ? "age60" : "");
+  const ageCls = (k) => (k === "av30" ? "av30" : k === "av60" ? "age30" : ["av90", "av91", "av121", "av366"].includes(k) ? "age60" : "");
   const nums = (r, base) => INV_COLS.map(([k]) => cell(r[k], `${base} data-c="${k}"`, ageCls(k))).join("") + cell(r.total, base, "gt");
   let body = "";
   for (const g of groups) {
@@ -3440,11 +3443,11 @@ function renderInv() {
     body += `<tr class="ctot"><td class="txt ctry" title="${ck} Total">${open ? "" : `<button class="tg" data-tg="${ck}" aria-expanded="false">+</button>`}${ck} Total</td><td class="txt dep"></td><td></td><td></td><td></td>${nums(g.tot, `data-country="${ck}"`)}</tr>`;
   }
   $("invTable").innerHTML = `<thead>
-      <tr><th class="txt grp" colspan="5" style="text-align:left">Depot</th><th class="st"></th><th class="av" colspan="4">AV — days</th><th class="st" colspan="3"></th><th class="gt wrap" rowspan="1"></th></tr>
+      <tr><th class="txt grp" colspan="5" style="text-align:left">Depot</th><th class="st"></th><th class="av" colspan="6">AV — days</th><th class="st" colspan="3"></th><th class="gt wrap" rowspan="1"></th></tr>
       <tr><th class="txt wrap">Depot Country</th><th class="txt dep wrap">Depot Name</th><th class="txt wrap">Depot Port</th><th class="txt wrap">Depot Agent</th><th class="txt wrap">Depot Billing Party</th>
         ${INV_COLS.map(([k, l]) => `<th class="${k.startsWith("av") ? "av" : "st"}">${l}</th>`).join("")}<th class="gt wrap">Grand Total</th></tr></thead>
     <tbody>${body ? `<tr class="igt"><td class="txt ctry">Grand Total</td><td class="txt dep"></td><td></td><td></td><td></td>${nums(grand, 'data-all="1"')}</tr>` + body
-      : '<tr><td colspan="14" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>'}</tbody>`;   // Grand Total on top, numbers open the tanks (user, 26 Nov)
+      : '<tr><td colspan="16" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>'}</tbody>`;   // Grand Total on top, numbers open the tanks (user, 26 Nov)
   // freeze the two header rows and the Depot Name column (left offset = width of the Country column)
   const tbl = $("invTable"), hr = tbl.tHead.rows, h = hr[0].getBoundingClientRect().height;
   for (const th of hr[1].cells) th.style.top = `${h}px`;
@@ -3462,7 +3465,7 @@ $("invToggleAll").onclick = () => {
 $("invKpis").onclick = (e) => {
   const b = e.target.closest(".kpi"); if (!b) return;
   const c = b.dataset.col;
-  const cols = !c ? null : c === "avold" ? ["av60", "av90", "av91"] : c === "urus" ? ["ur", "us"] : [c];
+  const cols = !c ? null : c === "avold" ? ["av60", "av90", "av91", "av121", "av366"] : c === "urus" ? ["ur", "us"] : [c];
   const title = !c ? "Tanks at depots" : c === "avold" ? "Available >30 days" : c === "urus" ? "Under Repair / Survey" : INV_LABEL[c];
   openInvTanks(title + (inv.country ? ` · ${inv.country}` : ""), (t, r) => (!cols ? true : cols.includes(invCol(t))) && (!inv.country || r.country === inv.country));
 };
