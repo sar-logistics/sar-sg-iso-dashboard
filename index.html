@@ -474,6 +474,11 @@
   .inv-table tr.igt td { background: var(--grand); font-weight: 700; font-size: 13px; border-bottom: 2px solid #C7DAF3; }
   .inv-table tr.igt td.age30 { background: #FBEBB5; }
   .inv-table tr.igt td.age60 { background: #F8D0CB; }
+  /* AV >120 and >365 in dark red (user, 7 Dec 2026) */
+  .inv-table td.age120 { background: #B42318; color: #fff; }
+  .inv-table tr.ctot td.age120, .inv-table tr.igt td.age120, .inv-table tfoot td.age120 { background: #912018; }
+  .inv-table td.age120 .num { color: #fff; font-weight: 700; }
+  .inv-table td.age120 .num:hover { color: #FEE4E2; }
   .inv-table tr.igt td.gt { background: #E4EBFA; }
   .inv-table .tg { margin-right: 6px; }
   @media (max-width: 1200px) { .kpis.inv-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -3443,7 +3448,7 @@ function renderInv() {
     + card("urus", "Repair / Survey", grand.ur + grand.us, `${n0(grand.ur)} UR · ${n0(grand.us)} US`, "#C24A2E");
 
   const cell = (v, attrs, cls = "") => `<td class="${cls}">${v ? `<button class="num" ${attrs}>${n0(v)}</button>` : ""}</td>`;
-  const ageCls = (k) => (k === "av30" ? "av30" : k === "av60" ? "age30" : ["av90", "av91", "av121", "av366"].includes(k) ? "age60" : "");
+  const ageCls = (k) => (k === "av30" ? "av30" : k === "av60" ? "age30" : ["av121", "av366"].includes(k) ? "age120" : ["av90", "av91"].includes(k) ? "age60" : "");
   const nums = (r, base) => INV_COLS.map(([k]) => cell(r[k], `${base} data-c="${k}"`, ageCls(k))).join("") + cell(r.total, base, "gt");
   let body = "";
   for (const g of groups) {
