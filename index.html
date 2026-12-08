@@ -4507,7 +4507,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 
 // ============================================================ Cleaning Costs (M&R Operations)
 // The "Cleaning costs" sheet's layout rebuilt from SARFD (user, 7 Dec 2026): one row per product + depot. CAS No., UN, Class,
-// Packing Group and Email ID are not in SARFD and stay blank (user: do not fill them from the sheet). Cost = average cost of
+// Packing Group, Email ID, Cleanings and Last Cleaned were removed (user, 8 Dec 2026). Cost = average cost of
 // one cleaning (invoice + tank) at that depot for that product in the chosen months; see buildCleaning in api/mongo.js.
 const cl = { data: null, from: "", to: "", q: "", rows: [] };
 async function loadClean() {
@@ -4547,20 +4547,18 @@ function renderClean() {
   $("clSub").textContent = `${n0(rows.length)} product × depot rows · ${n0(n)} cleanings · ${monthLabel(cl.from)} – ${monthLabel(cl.to)}`
     + (noProd ? ` · ${n0(noProd)} cleanings with no product in SARFD (blank Product)` : "");
   const usd = (v) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  $("clTable").innerHTML = `<thead><tr><th>Product</th><th>Category</th><th>CAS No.</th><th>UN</th><th>Class</th><th>Packing Group</th><th>Depot</th><th>Location</th><th>Country</th>`
-    + `<th class="amt">Cost (USD)</th><th>Email ID</th><th class="amt">Cleanings</th><th>Last Cleaned</th></tr></thead><tbody>`
-    + (rows.slice(0, 3000).map((r) => `<tr><td class="prod" title="${esc(r.product)}">${esc(r.product)}</td><td class="${r.cat === "DG" ? "dg" : ""}">${r.cat}</td><td></td><td></td><td></td><td></td>`
-      + `<td>${esc(r.depot)}</td><td>${esc(r.loc)}</td><td>${esc(r.country)}</td><td class="amt">${usd(Math.round((r.total / r.n) * 100) / 100)}</td><td></td>`
-      + `<td class="amt">${n0(r.n)}</td><td>${r.last ? shortDate(r.last) : ""}</td></tr>`).join("")
-      || '<tr><td colspan="13" style="text-align:center;padding:30px;color:#94a3b8">No cleanings in these months</td></tr>') + "</tbody>";
+  $("clTable").innerHTML = `<thead><tr><th>Product</th><th>Category</th><th>Depot</th><th>Location</th><th>Country</th><th class="amt">Cost (USD)</th></tr></thead><tbody>`
+    + (rows.slice(0, 3000).map((r) => `<tr><td class="prod" title="${esc(r.product)}">${esc(r.product)}</td><td class="${r.cat === "DG" ? "dg" : ""}">${r.cat}</td>`
+      + `<td>${esc(r.depot)}</td><td>${esc(r.loc)}</td><td>${esc(r.country)}</td><td class="amt">${usd(Math.round((r.total / r.n) * 100) / 100)}</td></tr>`).join("")
+      || '<tr><td colspan="6" style="text-align:center;padding:30px;color:#94a3b8">No cleanings in these months</td></tr>') + "</tbody>";
   $("clFoot").textContent = "Source: SARFD. Cost (USD) = average cost of one cleaning (purchase invoice tank cleaning charges for one tank) at that depot after that product, "
     + "in the chosen months. Product = what the tank last carried before the cleaning (its import BL's commodity, else its job's commodity); Category DG = hazardous cargo. "
-    + "Location / Country = the depot's port and country found in SARFD. CAS No., UN, Class, Packing Group and Email ID are not in SARFD and are left blank.";
+    + "Location / Country = the depot's port and country found in SARFD.";
 }
 $("clXlsx").onclick = () => {
-  const rows = cl.rows.map((r) => ({ PRODUCT: r.product, CATEGORY: r.cat, "CAS No.": "", UN: "", CLASS: "", "PACKING GROUP": "", DEPOT: r.depot, LOCATION: r.loc, COUNTRY: r.country,
-    "COST (USD)": Math.round((r.total / r.n) * 100) / 100, "EMAIL ID": "", CLEANINGS: r.n, "LAST CLEANED": r.last ? new Date(r.last + "T00:00") : "" }));
-  writeXlsx(`SAR_Cleaning_Costs_${cl.from}_to_${cl.to}.xlsx`, [["Cleaning costs", rows, [44, 10, 12, 8, 8, 14, 30, 18, 14, 12, 24, 10, 14], 12]]);
+  const rows = cl.rows.map((r) => ({ PRODUCT: r.product, CATEGORY: r.cat, DEPOT: r.depot, LOCATION: r.loc, COUNTRY: r.country,
+    "COST (USD)": Math.round((r.total / r.n) * 100) / 100 }));
+  writeXlsx(`SAR_Cleaning_Costs_${cl.from}_to_${cl.to}.xlsx`, [["Cleaning costs", rows, [44, 10, 30, 18, 14, 12]]]);
 };
 function writeXlsx(file, sheets) {
   if (!window.XLSX) { alert("The Excel library is still loading — try again in a moment."); return; }
