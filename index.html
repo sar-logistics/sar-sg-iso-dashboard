@@ -476,6 +476,11 @@
   .inv-table tr.igt td.age60 { background: #F8D0CB; }
   /* AV >120 and >365 in dark red (user, 7 Dec 2026) */
   .inv-table td.age120 { background: #B42318; color: #fff; }
+  .cl-tree th:nth-child(-n+5), .cl-tree td:nth-child(-n+5) { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; }
+  .cl-tree td:nth-child(2) { color: inherit; }
+  .cl-tree td:nth-child(4) { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+  .cl-tree td.dg { color: #B42318; font-weight: 700; }
+  .cl-tree td.amt { font-family: "JetBrains Mono", ui-monospace, monospace; }
   .cl-table th, .cl-table td { text-align: left; }
   .cl-table td { font-family: "Plus Jakarta Sans", sans-serif; }
   .cl-table td.amt, .cl-table th.amt { text-align: right; font-family: "JetBrains Mono", ui-monospace, monospace; }
@@ -1225,11 +1230,12 @@
           <label class="f">From <select id="clFrom" aria-label="Cleanings from month"></select></label>
           <label class="f">To <select id="clTo" aria-label="Cleanings to month"></select></label>
           <input class="search" id="clQ" placeholder="Search product, depot, country…">
+          <button class="btn" id="clToggleAll">Expand all</button>
           <button class="btn" id="clXlsx">Export to Excel</button>
         </div>
       </div>
       <div class="alert hidden" id="clErr" role="alert"></div>
-      <div class="tbl-wrap" style="max-height:680px"><table class="cl-table" id="clTable"></table></div>
+      <div class="tbl-wrap" style="max-height:680px"><table class="mr-depot cl-tree" id="clTable"></table></div>
       <p class="foot" id="clFoot" style="margin:10px 0 0"></p>
     </section>
   </div>
@@ -4509,7 +4515,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 // The "Cleaning costs" sheet's layout rebuilt from SARFD (user, 7 Dec 2026): one row per product + depot. CAS No., UN, Class,
 // Packing Group, Email ID, Cleanings and Last Cleaned were removed (user, 8 Dec 2026). Cost = average cost of
 // one cleaning (invoice + tank) at that depot for that product in the chosen months; see buildCleaning in api/mongo.js.
-const cl = { data: null, from: "", to: "", q: "", rows: [] };
+const cl = { data: null, from: "", to: "", q: "", rows: [], ctryOpen: new Set(), depotOpen: new Set() };
 async function loadClean() {
   $("clErr").classList.add("hidden");
   try {
@@ -4528,37 +4534,78 @@ async function loadClean() {
 $("clFrom").onchange = (e) => { cl.from = e.target.value; if (cl.to < cl.from) { cl.to = cl.from; $("clTo").value = cl.to; } renderClean(); };
 $("clTo").onchange = (e) => { cl.to = e.target.value; if (cl.from > cl.to) { cl.from = cl.to; $("clFrom").value = cl.from; } renderClean(); };
 $("clQ").oninput = (e) => { cl.q = e.target.value; renderClean(); };
+// rows: one per country + depot + product, sorted country → depot (most spent first) → product A–Z (blank last),
+// shown like the Depot Report: Country (+) → Depot (+) → products (user, 8 Dec 2026)
 function cleanRows() {
   const fromD = `${cl.from}-01`, toD = tuMonthEnd(cl.to), m = new Map();
   for (const [date, product, cat, depot, amt] of cl.data?.events || []) {
     if (date < fromD || date > toD) continue;
     const k = `${product.toUpperCase()}|${cat}|${depot.toUpperCase()}`;
     let r = m.get(k);
-    if (!r) { const D = cl.data.depot[locKey(depot)] || []; m.set(k, r = { product, cat, depot, loc: D[0] || "", country: D[1] || "", n: 0, total: 0, last: "" }); }
-    r.n++; r.total += amt; if (date > r.last) r.last = date;
+    if (!r) { const D = cl.data.depot[locKey(depot)] || []; m.set(k, r = { product, cat, depot: depot || "(No depot)", loc: D[0] || "", country: D[1] || NO_COUNTRY, n: 0, total: 0 }); }
+    r.n++; r.total += amt;
   }
   const q = cl.q.trim().toLowerCase();
-  return [...m.values()].filter((r) => !q || [r.product, r.depot, r.loc, r.country, r.cat].some((v) => v.toLowerCase().includes(q)))
-    .sort((a, b) => (!a.product) - (!b.product) || a.product.localeCompare(b.product) || a.depot.localeCompare(b.depot));
+  const rows = [...m.values()].filter((r) => !q || [r.product, r.depot, r.loc, r.country, r.cat].some((v) => v.toLowerCase().includes(q)));
+  const add = (map, k, v) => map.set(k, (map.get(k) || 0) + v), cT = new Map(), dT = new Map();
+  for (const r of rows) { add(cT, r.country, r.total); add(dT, r.country + "\u0001" + r.depot, r.total); }
+  return rows.sort((a, b) => (a.country === NO_COUNTRY) - (b.country === NO_COUNTRY) || cT.get(b.country) - cT.get(a.country) || a.country.localeCompare(b.country)
+    || dT.get(b.country + "\u0001" + b.depot) - dT.get(a.country + "\u0001" + a.depot) || a.depot.localeCompare(b.depot)
+    || (!a.product) - (!b.product) || a.product.localeCompare(b.product));
 }
+const clAvg = (rows) => { let n = 0, s = 0; for (const r of rows) { n += r.n; s += r.total; } return n ? Math.round((s / n) * 100) / 100 : 0; };
 function renderClean() {
   if (!cl.data) return;
-  const rows = cl.rows = cleanRows(), n = rows.reduce((a, r) => a + r.n, 0), noProd = rows.filter((r) => !r.product).reduce((a, r) => a + r.n, 0);
-  $("clSub").textContent = `${n0(rows.length)} product × depot rows · ${n0(n)} cleanings · ${monthLabel(cl.from)} – ${monthLabel(cl.to)}`
-    + (noProd ? ` · ${n0(noProd)} cleanings with no product in SARFD (blank Product)` : "");
-  const usd = (v) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  $("clTable").innerHTML = `<thead><tr><th>Product</th><th>Category</th><th>Depot</th><th>Location</th><th>Country</th><th class="amt">Cost (USD)</th></tr></thead><tbody>`
-    + (rows.slice(0, 3000).map((r) => `<tr><td class="prod" title="${esc(r.product)}">${esc(r.product)}</td><td class="${r.cat === "DG" ? "dg" : ""}">${r.cat}</td>`
-      + `<td>${esc(r.depot)}</td><td>${esc(r.loc)}</td><td>${esc(r.country)}</td><td class="amt">${usd(Math.round((r.total / r.n) * 100) / 100)}</td></tr>`).join("")
-      || '<tr><td colspan="6" style="text-align:center;padding:30px;color:#94a3b8">No cleanings in these months</td></tr>') + "</tbody>";
-  $("clFoot").textContent = "Source: SARFD. Cost (USD) = average cost of one cleaning (purchase invoice tank cleaning charges for one tank) at that depot after that product, "
-    + "in the chosen months. Product = what the tank last carried before the cleaning (its import BL's commodity, else its job's commodity); Category DG = hazardous cargo. "
-    + "Location / Country = the depot's port and country found in SARFD.";
+  const rows = cl.rows = cleanRows(), n = rows.reduce((a, r) => a + r.n, 0);
+  const nDep = new Set(rows.map((r) => r.country + "\u0001" + r.depot)).size, nCtry = new Set(rows.map((r) => r.country)).size;
+  $("clSub").textContent = `${n0(nDep)} depots in ${n0(nCtry)} countr${nCtry === 1 ? "y" : "ies"} · ${monthLabel(cl.from)} – ${monthLabel(cl.to)}`;
+  const usd = (v) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const plural = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+  const searching = !!cl.q.trim();
+  let body = "", i = 0;
+  while (i < rows.length) {
+    const c = rows[i].country, cRows = [];
+    while (i < rows.length && rows[i].country === c) cRows.push(rows[i++]);
+    const cOpen = searching || cl.ctryOpen.has(c), deps = new Set(cRows.map((r) => r.depot)).size;
+    body += `<tr class="dpc"><td title="${esc(c)}"><button class="tg" data-ctg="${esc(c)}" aria-expanded="${cOpen}">${cOpen ? "−" : "+"}</button>${esc(c)}</td>`
+      + `<td><span class="dash">${plural(deps, "depot")}</span></td><td></td><td></td><td></td><td class="amt rt">${usd(clAvg(cRows))}</td></tr>`;
+    if (!cOpen) continue;
+    let j = 0;
+    while (j < cRows.length) {
+      const d = cRows[j].depot, group = [];
+      while (j < cRows.length && cRows[j].depot === d) group.push(cRows[j++]);
+      const key = c + "\u0001" + d, open = searching || cl.depotOpen.has(key);
+      body += `<tr class="dp0"><td></td><td title="${esc(d)}"><button class="tg" data-dtg="${esc(key)}" aria-expanded="${open}">${open ? "−" : "+"}</button>${esc(d)}</td>`
+        + `<td>${esc(group[0].loc)}</td><td>${open ? "" : `<span class="dash">${plural(group.length, "product")}</span>`}</td><td></td><td class="amt rt">${usd(clAvg(group))}</td></tr>`;
+      if (open) body += group.map((r) => `<tr class="dp1"><td></td><td></td><td></td><td title="${esc(r.product)}">${esc(r.product) || '<span class="dash">(No product in SARFD)</span>'}</td>`
+        + `<td class="${r.cat === "DG" ? "dg" : ""}">${r.cat}</td><td class="amt rt">${usd(clAvg([r]))}</td></tr>`).join("");
+    }
+  }
+  const cs = [...new Set(rows.map((r) => r.country))], ds = [...new Set(rows.map((r) => r.country + "\u0001" + r.depot))];
+  $("clToggleAll").textContent = cs.length && cs.every((c) => cl.ctryOpen.has(c)) && ds.every((d) => cl.depotOpen.has(d)) ? "Collapse all" : "Expand all";
+  $("clTable").innerHTML = `<thead><tr><th>Country</th><th>Depot Name</th><th>Location</th><th>Product</th><th>Category</th><th class="rt">Cost (USD)</th></tr></thead><tbody>`
+    + (body ? `<tr class="pgt"><td>GRAND TOTAL</td><td></td><td></td><td></td><td></td><td>${usd(clAvg(rows))}</td></tr>` + body
+      : '<tr><td colspan="6" style="text-align:center;padding:30px;color:#94a3b8">No cleanings in these months</td></tr>') + "</tbody>";
+  $("clFoot").textContent = "Source: SARFD. Cost (USD) = average cost of one cleaning (purchase invoice tank cleaning charges for one tank) in the chosen months; "
+    + "on country and depot rows it is the average over all their cleanings. Product = what the tank last carried before the cleaning (its import BL's commodity, "
+    + "else its job's commodity); Category DG = hazardous cargo. Location / Country = the depot's port and country found in SARFD.";
 }
+$("clToggleAll").onclick = () => {
+  const rows = cleanRows(), cs = [...new Set(rows.map((r) => r.country))], ds = [...new Set(rows.map((r) => r.country + "\u0001" + r.depot))];
+  if (cs.length && cs.every((c) => cl.ctryOpen.has(c)) && ds.every((d) => cl.depotOpen.has(d))) { cl.ctryOpen.clear(); cl.depotOpen.clear(); }
+  else { for (const c of cs) cl.ctryOpen.add(c); for (const d of ds) cl.depotOpen.add(d); }
+  renderClean();
+};
+$("clTable").onclick = (e) => {
+  const ct = e.target.closest("[data-ctg]");
+  if (ct) { const c = ct.dataset.ctg; cl.ctryOpen.has(c) ? cl.ctryOpen.delete(c) : cl.ctryOpen.add(c); return renderClean(); }
+  const tg = e.target.closest("[data-dtg]");
+  if (tg) { const d = tg.dataset.dtg; cl.depotOpen.has(d) ? cl.depotOpen.delete(d) : cl.depotOpen.add(d); return renderClean(); }
+};
 $("clXlsx").onclick = () => {
-  const rows = cl.rows.map((r) => ({ PRODUCT: r.product, CATEGORY: r.cat, DEPOT: r.depot, LOCATION: r.loc, COUNTRY: r.country,
-    "COST (USD)": Math.round((r.total / r.n) * 100) / 100 }));
-  writeXlsx(`SAR_Cleaning_Costs_${cl.from}_to_${cl.to}.xlsx`, [["Cleaning costs", rows, [44, 10, 30, 18, 14, 12]]]);
+  const rows = cl.rows.map((r) => ({ COUNTRY: r.country, "DEPOT NAME": r.depot, LOCATION: r.loc, PRODUCT: r.product, CATEGORY: r.cat,
+    "COST (USD)": clAvg([r]) }));
+  writeXlsx(`SAR_Cleaning_Costs_${cl.from}_to_${cl.to}.xlsx`, [["Cleaning costs", rows, [22, 30, 18, 44, 10, 12]]]);
 };
 function writeXlsx(file, sheets) {
   if (!window.XLSX) { alert("The Excel library is still loading — try again in a moment."); return; }
