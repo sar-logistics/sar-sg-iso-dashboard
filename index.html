@@ -744,6 +744,16 @@
     .mr-pend tr > :nth-child(6) { box-shadow: inset -1px 0 0 var(--line); }
   }
 </style>
+<script>
+// SAR CRM address: the live CRM on live addresses (the Hub, the dashboard's own domain); the test CRM
+// (connecttrn) on Vercel staging/preview addresses ("-git-<branch>-", or a deployment's 9-character id) and localhost.
+function crmBase(){
+  var h = location.hostname;
+  var test = /^(localhost|127\.0\.0\.1)$/.test(h) || /-git-(?!main-)/.test(h) ||
+    /-(?=[a-z0-9]{0,8}\d)(?=[a-z0-9]{0,8}[a-z])[a-z0-9]{9}(-[a-z0-9-]+)?\.vercel\.app$/.test(h);
+  return test ? 'https://connecttrn.sarlogisolutions.com' : 'https://connect.sarlogisolutions.com';
+}
+</script>
 </head>
 <body>
 <div class="layout">
@@ -791,7 +801,7 @@
       <a href="/" class="sub" data-page="mr" data-sec="mrDepotCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Depot Report</a>
       <a href="/" class="sub" data-page="mr" data-sec="mrPendCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Billing Pendency</a>
     </div>
-    <a href="https://connecttrn.sarlogisolutions.com/login?sso=1" id="crmLink" target="_blank" rel="noopener noreferrer" aria-label="SAR CRM (opens in a new tab)">
+    <a href="https://connect.sarlogisolutions.com/login?sso=1" id="crmLink" target="_blank" rel="noopener noreferrer" aria-label="SAR CRM (opens in a new tab)">
       <span class="crm-slot" aria-hidden="true"></span>
       SAR CRM
       <span class="crm-go"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></span>
@@ -1999,7 +2009,7 @@ function showUser(me) {
   $("avatar").textContent = (name.trim()[0] || "?").toUpperCase();
   // SAR CRM link (no data-page, so the sidebar's click handler and route() leave it alone): signs this user into the CRM
   const crmEmail = String(me.email || "").trim().toLowerCase();
-  $("crmLink").href = "https://connecttrn.sarlogisolutions.com/login?sso=1" + (crmEmail ? `&email=${encodeURIComponent(crmEmail)}` : "");
+  $("crmLink").href = crmBase() + "/login?sso=1" + (crmEmail ? `&email=${encodeURIComponent(crmEmail)}` : "");
 }
 function showSynced() {
   const when = state.lastSync
