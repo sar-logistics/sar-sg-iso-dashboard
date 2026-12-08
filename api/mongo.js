@@ -309,7 +309,7 @@ async function salesDataset() {
 // (tblContainerRepair.principalName and tblInvoice.principalName are blank for most tanks).
 
 const DEFAULT_PRINCIPAL = "SAR LOGISOLUTIONS PTE. LTD.";
-const MR_SNAPSHOT_ID = "mr-inventory-v16";
+const MR_SNAPSHOT_ID = "mr-inventory-v17";
 // Dummy depots in SARFD (test entries, not real depots): left out of M&R Operations / Current Tank Inventory (user, 25 Nov 2026)
 const DUMMY_DEPOTS = new Set(["TACOMA DEPOT"]);
 const isDummyDepot = (v) => DUMMY_DEPOTS.has(s(v).toUpperCase());
@@ -502,6 +502,13 @@ async function buildDepots(db) {
   const tally = () => new Map();
   const add = (t, k, v, n) => { k = locKey(k); v = s(v); if (!k || !v) return; const m = t.get(k) || new Map(); m.set(v, (m.get(v) || 0) + n); t.set(k, m); };
   const top = (t, k) => { const m = t.get(k); if (!m) return ""; let best = "", bn = 0; for (const [v, n] of m) if (n > bn) { best = v; bn = n; } return best; };
+  const topTie = (t, k, by) => {
+    const m = t.get(k); if (!m) return ""; const mx = Math.max(...m.values()), b = by.get(k) || new Map();
+    const tied = [...m].filter(([, n]) => n === mx).map(([v]) => v);
+    if (tied.length < 2) return tied[0];
+    const from = (v) => [...b].reduce((a, [x, n]) => a + (locKey(x) === locKey(v) ? n : 0), 0);
+    return tied.reduce((best, v) => (from(v) > from(best) ? v : best));
+  };
   const country = tally(), blCtry = tally(), jobPort = tally(), portCountry = tally(), fromPort = tally(), agent = tally(), bill = tally();
   for (const r of jobDepot) { add(country, r._id.k, cleanCountry(r._id.c), r.n); add(jobPort, r._id.k, r._id.p, r.n); }
   for (const r of [...portCountryPol, ...portCountryPod]) add(portCountry, r._id.k, cleanCountry(r._id.v), r.n);
@@ -514,7 +521,8 @@ async function buildDepots(db) {
   const keys = new Set([...country.keys(), ...blCtry.keys(), ...jobPort.keys(), ...fromPort.keys(), ...agent.keys(), ...bill.keys()]);
   const out = {};
   for (const k of keys) {
-    const port = top(jobPort, k) || top(fromPort, k);
+    // job POL; a tie goes to the port the depot's empty returns come from (QUANTIX - SAVVANNAH: 1 Charleston, 1 Savannah job → Savannah; user, 8 Dec 2026)
+    const port = topTie(jobPort, k, fromPort) || top(fromPort, k);
     out[k] = { country: top(country, k) || top(blCtry, k) || top(portCountry, locKey(port)), port, agent: top(agent, k), billingParty: top(bill, k) };
   }
   // blanks: most common value among similar depots (see above)
@@ -1329,7 +1337,7 @@ async function syncLog(user) {
 // Events: [invoice date, product, category, depot, amount USD]; the page groups them by product + depot for the chosen months.
 const CLEAN_CHARGES = ["TANK CLEANING & PREPARATION CHARGES", "RINSE CLEANING", "WASHING CHARGES"];
 const CLEAN_VOUCHERS = ["PICI", "PI", "MRPI", "SDPI"];
-const CLEAN_SNAPSHOT_ID = "cleaning-v1";
+const CLEAN_SNAPSHOT_ID = "cleaning-v2";
 const CLEAN_SYNC_TABLES = ["tblInvoice", "tblContainerMovement", "tblBL", "tblJob"];
 async function buildCleaning(db, lastSync) {
   const U = (v) => s(v).toUpperCase();
