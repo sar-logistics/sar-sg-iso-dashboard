@@ -4581,17 +4581,17 @@ function renderClean() {
   for (const [c, cRows] of clGroups(rows, (r) => r.country)) {
     const cOpen = searching || cl.ctryOpen.has(c), locs = clGroups(cRows, (r) => r.loc);
     body += `<tr class="dpc"><td title="${esc(c)}">${tg("data-ctg", c, cOpen)}${esc(c)}</td>`
-      + `<td><span class="dash">${plural(locs.length, "location")}</span></td><td></td><td></td><td></td><td class="amt rt">${usd(clAvg(cRows))}</td></tr>`;
+      + `<td><span class="dash">${plural(locs.length, "location")}</span></td><td></td><td></td><td></td><td></td></tr>`;
     if (!cOpen) continue;
     for (const [l, lRows] of locs) {
       const lKey = c + "\u0001" + l, lOpen = searching || cl.locOpen.has(lKey), deps = clGroups(lRows, (r) => r.depot);
       body += `<tr class="dp0"><td></td><td title="${esc(l)}">${tg("data-ltg", lKey, lOpen)}${esc(l)}</td>`
-        + `<td>${lOpen ? "" : `<span class="dash">${plural(deps.length, "depot")}</span>`}</td><td></td><td></td><td class="amt rt">${usd(clAvg(lRows))}</td></tr>`;
+        + `<td>${lOpen ? "" : `<span class="dash">${plural(deps.length, "depot")}</span>`}</td><td></td><td></td><td></td></tr>`;
       if (!lOpen) continue;
       for (const [d, dRows] of deps) {
         const dKey = lKey + "\u0001" + d, dOpen = searching || cl.depotOpen.has(dKey);
         body += `<tr class="dpl"><td></td><td></td><td title="${esc(d)}">${tg("data-dtg", dKey, dOpen)}${esc(d)}</td>`
-          + `<td>${dOpen ? "" : `<span class="dash">${plural(dRows.length, "product")}</span>`}</td><td></td><td class="amt rt">${usd(clAvg(dRows))}</td></tr>`;
+          + `<td>${dOpen ? "" : `<span class="dash">${plural(dRows.length, "product")}</span>`}</td><td></td><td></td></tr>`;
         if (dOpen) body += dRows.map((r) => `<tr class="dp1"><td></td><td></td><td></td><td title="${esc(r.product)}">${esc(r.product) || '<span class="dash">(No product in SARFD)</span>'}</td>`
           + `<td class="${r.cat === "DG" ? "dg" : ""}">${r.cat}</td><td class="amt rt">${usd(clAvg([r]))}</td></tr>`).join("");
       }
@@ -4599,10 +4599,9 @@ function renderClean() {
   }
   $("clToggleAll").textContent = clAllOpen(clKeys(rows)) ? "Collapse all" : "Expand all";
   $("clTable").innerHTML = `<thead><tr><th>Country</th><th>Location</th><th>Depot Name</th><th>Product</th><th>Category</th><th class="rt">Reference Cost (USD)</th></tr></thead><tbody>`
-    + (body ? `<tr class="pgt"><td>GRAND TOTAL</td><td></td><td></td><td></td><td></td><td>${usd(clAvg(rows))}</td></tr>` + body
-      : '<tr><td colspan="6" style="text-align:center;padding:30px;color:#94a3b8">No cleanings in these months</td></tr>') + "</tbody>";
-  $("clFoot").textContent = "Source: SARFD. Reference Cost (USD) = average cost of one cleaning (purchase invoice tank cleaning charges for one tank) in the chosen months; "
-    + "on country, location and depot rows it is the average over all their cleanings. Product = what the tank last carried before the cleaning (its import BL's commodity, "
+    + (body || '<tr><td colspan="6" style="text-align:center;padding:30px;color:#94a3b8">No cleanings in these months</td></tr>') + "</tbody>";
+  $("clFoot").textContent = "Source: SARFD. Reference Cost (USD) = average cost of one cleaning (purchase invoice tank cleaning charges for one tank) in the chosen months, shown on each product row. "
+    + "Product = what the tank last carried before the cleaning (its import BL's commodity, "
     + "else its job's commodity); Category DG = hazardous cargo. Location / Country = the depot's port and country found in SARFD.";
 }
 $("clToggleAll").onclick = () => {
