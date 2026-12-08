@@ -1231,7 +1231,6 @@
           <label class="f">To <select id="clTo" aria-label="Cleanings to month"></select></label>
           <input class="search" id="clQ" placeholder="Search product, depot, country…">
           <button class="btn" id="clToggleAll">Expand all</button>
-          <button class="btn" id="clXlsx">Export to Excel</button>
         </div>
       </div>
       <div class="alert hidden" id="clErr" role="alert"></div>
@@ -4601,11 +4600,6 @@ $("clTable").onclick = (e) => {
   if (ct) { const c = ct.dataset.ctg; cl.ctryOpen.has(c) ? cl.ctryOpen.delete(c) : cl.ctryOpen.add(c); return renderClean(); }
   const tg = e.target.closest("[data-dtg]");
   if (tg) { const d = tg.dataset.dtg; cl.depotOpen.has(d) ? cl.depotOpen.delete(d) : cl.depotOpen.add(d); return renderClean(); }
-};
-$("clXlsx").onclick = () => {
-  const rows = cl.rows.map((r) => ({ COUNTRY: r.country, "DEPOT NAME": r.depot, LOCATION: r.loc, PRODUCT: r.product, CATEGORY: r.cat,
-    "COST (USD)": clAvg([r]) }));
-  writeXlsx(`SAR_Cleaning_Costs_${cl.from}_to_${cl.to}.xlsx`, [["Cleaning costs", rows, [22, 30, 18, 44, 10, 12]]]);
 };
 function writeXlsx(file, sheets) {
   if (!window.XLSX) { alert("The Excel library is still loading — try again in a moment."); return; }
