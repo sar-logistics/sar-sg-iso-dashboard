@@ -4598,10 +4598,10 @@ function renderClean() {
     }
   }
   $("clToggleAll").textContent = clAllOpen(clKeys(rows)) ? "Collapse all" : "Expand all";
-  $("clTable").innerHTML = `<thead><tr><th>Country</th><th>Location</th><th>Depot Name</th><th>Product</th><th>Category</th><th class="rt">Cost (USD)</th></tr></thead><tbody>`
+  $("clTable").innerHTML = `<thead><tr><th>Country</th><th>Location</th><th>Depot Name</th><th>Product</th><th>Category</th><th class="rt">Reference Cost (USD)</th></tr></thead><tbody>`
     + (body ? `<tr class="pgt"><td>GRAND TOTAL</td><td></td><td></td><td></td><td></td><td>${usd(clAvg(rows))}</td></tr>` + body
       : '<tr><td colspan="6" style="text-align:center;padding:30px;color:#94a3b8">No cleanings in these months</td></tr>') + "</tbody>";
-  $("clFoot").textContent = "Source: SARFD. Cost (USD) = average cost of one cleaning (purchase invoice tank cleaning charges for one tank) in the chosen months; "
+  $("clFoot").textContent = "Source: SARFD. Reference Cost (USD) = average cost of one cleaning (purchase invoice tank cleaning charges for one tank) in the chosen months; "
     + "on country, location and depot rows it is the average over all their cleanings. Product = what the tank last carried before the cleaning (its import BL's commodity, "
     + "else its job's commodity); Category DG = hazardous cargo. Location / Country = the depot's port and country found in SARFD.";
 }
