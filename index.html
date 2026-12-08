@@ -3102,7 +3102,10 @@ function depotCol(t) {
   return t.activity.includes("ALLOCATED") ? "alloc" : "avail";
 }
 // a depot's country: only as found in SARFD (same as Current Tank Inventory), else "(No country in SARFD)"
+// DEPOT_COUNTRY_SET: countries the user gave for locations SARFD has none for (user, 8 Dec 2026: SLZU2873729 → India)
+const DEPOT_COUNTRY_SET = { "NHAVA SHEVA'S JAWAHARLAL NEHRU": "India" };
 function depotCountry(depot) {
+  if (DEPOT_COUNTRY_SET[locKey(depot)]) return DEPOT_COUNTRY_SET[locKey(depot)];
   const D = mr.data?.depots?.[locKey(depot)] || {};
   return ((D.filled || []).includes("country") ? "" : D.country) || NO_COUNTRY;
 }
