@@ -4538,13 +4538,16 @@ $("clTo").onchange = (e) => { cl.to = e.target.value; if (cl.from > cl.to) { cl.
 $("clQ").oninput = (e) => { cl.q = e.target.value; renderClean(); };
 // rows: one per country + depot + product, sorted country → depot (most spent first) → product A–Z (blank last),
 // shown like the Depot Report: Country (+) → Depot (+) → products (user, 8 Dec 2026)
+// country / location written the way the "Cleaning costs" sheet writes them: capitals, USA / UAE / UK (user, 8 Dec 2026)
+const CL_CTRY = { "UNITED STATES": "USA", "UNITED STATES OF AMERICA": "USA", "US": "USA", "UNITED ARAB EMIRATES": "UAE", "UNITED KINGDOM": "UK" };
+const clCountry = (c) => { const k = locKey(c); return k ? CL_CTRY[k] || k : NO_COUNTRY; };
 function cleanRows() {
   const fromD = `${cl.from}-01`, toD = tuMonthEnd(cl.to), m = new Map();
   for (const [date, product, cat, depot, amt] of cl.data?.events || []) {
     if (date < fromD || date > toD) continue;
     const k = `${product.toUpperCase()}|${cat}|${depot.toUpperCase()}`;
     let r = m.get(k);
-    if (!r) { const D = cl.data.depot[locKey(depot)] || []; m.set(k, r = { product, cat, depot: depot || "(No depot)", loc: D[0] || "", country: D[1] || NO_COUNTRY, n: 0, total: 0 }); }
+    if (!r) { const D = cl.data.depot[locKey(depot)] || []; m.set(k, r = { product, cat, depot: (depot || "(No depot)").toUpperCase(), loc: locKey(D[0]), country: clCountry(D[1]), n: 0, total: 0 }); }
     r.n++; r.total += amt;
   }
   const q = cl.q.trim().toLowerCase();
