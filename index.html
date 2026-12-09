@@ -1915,11 +1915,12 @@ const ONLY_PAGE = { finance: "fin", mr: "mr" };
 const onlyPage = () => ONLY_PAGE[state.me?.role];
 const isFinanceOnly = () => !!onlyPage();   // any single-report user: no Performance data
 const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", viewer: "Viewer" };
-// The page is kept in memory so the address bar always stays at the site root (no #sales / #admin).
+// The page is kept in memory, so the address bar keeps the page's own path with no #sales / #admin / ?…
+// (the path, not "/": opened through the Hub that is /dashboards/<slug>/, and "/" would be the Hub's home).
 let currentPage = "sales";   // after sign-in Performance (Billing Details) opens first
 function route(next) {
   if (next) currentPage = next;
-  if (location.hash || location.pathname !== "/" || location.search) history.replaceState(null, "", "/");
+  if (location.hash || location.search) history.replaceState(null, "", location.pathname);
   let page = PAGES[currentPage] ? currentPage : "sales";
   if ((page === "admin" || page === "usage" || page === "log") && !isAdmin()) page = "sales";
   if (onlyPage()) page = currentPage = onlyPage();
