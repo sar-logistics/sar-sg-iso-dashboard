@@ -51,7 +51,7 @@ export class HttpError extends Error {
 // ---------------------------------------------------------------- sign-in
 
 // Roles limited to one report: they may only ask for these data sets (plus "me").
-const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr", "cleaning"] };
+const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr"] };
 const normRole = (r) => (r === "admin" || SINGLE_REPORT[r] ? r : "viewer");
 const list = (v) => (v || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
@@ -1324,108 +1324,6 @@ async function syncLog(user) {
   };
 }
 
-// ---------------------------------------------------------------- Cleaning Costs (M&R Operations)
-// The "Cleaning costs" rate-card sheet rebuilt from SARFD only (user, 7 Dec 2026): what each depot charged to clean a tank,
-// by the product the tank last carried. CAS No., UN, Class, Packing Group and Email are not in SARFD and stay blank.
-//   cost     purchase invoices (PICI, PI, MRPI, SDPI; proformas left out) for tank cleaning charges, USD (Hc). Container rows
-//            give each tank's amount; a charge without container rows is split equally over the invoice's tank list
-//   cleaning one invoice + tank = one cleaning (its cleaning charges added up)
-//   product  the tank's latest movement with an import BL up to 3 days after the invoice date: tblBL.commodity of that BL,
-//            else tblJob.commodityTypeName of the movement's job; category DG = cargo type HAZARDOUS, else NDG
-//   depot    the invoice's depot, else where the tank was; location / country = the depot's port / country found in
-//            SARFD (left blank where the depot report only fills them in by similarity)
-// Events: [invoice date, product, category, depot, amount USD]; the page groups them by product + depot for the chosen months.
-const CLEAN_CHARGES = ["TANK CLEANING & PREPARATION CHARGES", "RINSE CLEANING", "WASHING CHARGES"];
-const CLEAN_VOUCHERS = ["PICI", "PI", "MRPI", "SDPI"];
-const CLEAN_SNAPSHOT_ID = "cleaning-v2";
-const CLEAN_SYNC_TABLES = ["tblInvoice", "tblContainerMovement", "tblBL", "tblJob"];
-async function buildCleaning(db, lastSync) {
-  const U = (v) => s(v).toUpperCase();
-  const [rows, moves, bls, jobs, depots] = await Promise.all([
-    db.collection("tblInvoice").find({ chargeName: { $in: CLEAN_CHARGES }, voucherCode: { $in: CLEAN_VOUCHERS }, recordType: { $in: ["C", "D"] }, invoiceNo: { $not: /^PRO/i } },
-      { projection: { _id: 0, invoiceId: 1, invoiceNo: 1, invoiceDate: 1, recordType: 1, chargeName: 1, chargeTotalAmountHc: 1, detailContainerNo: 1, detailAmountHc: 1, depotName: 1, containerNos: 1 } }).toArray(),
-    db.collection("tblContainerMovement").find({ deletedNo: { $exists: false }, activityDate: { $ne: null } },
-      { projection: { _id: 0, containerNo: 1, activityDate: 1, importBlNo: 1, jobNo: 1, toLocationName: 1 } }).toArray(),
-    db.collection("tblBL").find({ recordType: "H", commodity: { $nin: [null, ""] } }, { projection: { _id: 0, blNo: 1, commodity: 1, cargoTypeName: 1 } }).toArray(),
-    db.collection("tblJob").find({ commodityTypeName: { $nin: [null, ""] } }, { projection: { _id: 0, jobNo: 1, commodityTypeName: 1, cargoTypeName: 1 } }).toArray(),
-    buildDepots(db),
-  ]);
-  const byTank = new Map();
-  for (const m of moves) { const c = U(m.containerNo); if (!c) continue; if (!byTank.has(c)) byTank.set(c, []); byTank.get(c).push(m); }
-  for (const l of byTank.values()) l.sort((a, b) => new Date(a.activityDate) - new Date(b.activityDate));
-  const blProd = new Map(), jobProd = new Map();
-  for (const b of bls) if (!blProd.has(U(b.blNo))) blProd.set(U(b.blNo), [s(b.commodity), U(b.cargoTypeName)]);
-  for (const j of jobs) { const k = String(j.jobNo).trim().toUpperCase(); if (!jobProd.has(k)) jobProd.set(k, [s(j.commodityTypeName), U(j.cargoTypeName)]); }
-  const GRACE = 3 * 86400000;
-  const where = (c, date) => {   // [product, category, depot where the tank was]
-    const list = byTank.get(c) || []; let prod = null, at = "";
-    for (let i = list.length - 1; i >= 0; i--) {
-      const m = list[i]; if (+new Date(m.activityDate) > +date + GRACE) continue;
-      if (!at) at = s(m.toLocationName);
-      const bl = U(m.importBlNo); if (!bl) continue;
-      prod = blProd.get(bl) || jobProd.get(String(m.jobNo ?? "").trim().toUpperCase()) || null;
-      break;
-    }
-    return [prod ? prod[0] : "", prod ? (prod[1] === "HAZARDOUS" ? "DG" : "NDG") : "", at];
-  };
-  // charges: container rows (D) per tank, else the charge row (C) split over the invoice's tanks
-  const charges = new Map();
-  for (const r of rows) {
-    const k = `${r.invoiceId}|${r.chargeName}`; let e = charges.get(k);
-    if (!e) charges.set(k, e = { no: s(r.invoiceNo), date: r.invoiceDate, depot: "", amt: 0, cn: "", d: [] });
-    if (!e.date && r.invoiceDate) e.date = r.invoiceDate;
-    if (!e.depot && s(r.depotName)) e.depot = s(r.depotName);
-    if (r.recordType === "C") { e.amt += r.chargeTotalAmountHc ?? 0; if (s(r.containerNos)) e.cn = s(r.containerNos); }
-    else e.d.push(r);
-  }
-  const cleanings = new Map();   // invoice + tank -> one cleaning
-  const put = (e, c, amt, depot) => {
-    const k = `${e.no}|${c}`; let x = cleanings.get(k);
-    if (!x) cleanings.set(k, x = { date: e.date, c, depot: depot || e.depot, amt: 0 });
-    x.amt += amt;
-  };
-  for (const e of charges.values()) {
-    if (!e.date) continue;
-    if (e.d.length) { for (const r of e.d) put(e, U(r.detailContainerNo), r.detailAmountHc ?? 0, s(r.depotName)); continue; }
-    const tanks = [...new Set(e.cn.toUpperCase().match(TANK_RE) || [])];
-    if (tanks.length) for (const c of tanks) put(e, c, e.amt / tanks.length, ""); else put(e, "", e.amt, "");
-  }
-  const events = [];
-  for (const x of cleanings.values()) {
-    const [product, cat, at] = x.c ? where(x.c, new Date(x.date)) : ["", "", ""];
-    events.push([new Date(x.date).toISOString().slice(0, 10), product, cat, x.depot || at, Math.round(x.amt * 100) / 100]);
-  }
-  events.sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
-  const depot = {};   // depot (upper case) -> [location, country], only values SARFD gives
-  for (const [k, d] of Object.entries(depots)) {
-    const f = d.filled || [];
-    const loc = f.includes("port") ? "" : s(d.port), ctry = f.includes("country") ? "" : s(d.country);
-    if (loc || ctry) depot[k] = [loc, ctry];
-  }
-  return { events, depot, lastSync, generatedAt: new Date().toISOString() };
-}
-async function cleaningDataset() {
-  if (g._sarClean && Date.now() - g._sarClean.at < TTL_MS) return g._sarClean.data;
-  const data = (async () => {
-    const db = await getDb();
-    const syncs = await Promise.all(CLEAN_SYNC_TABLES.map((table) => db.collection("sarfdSyncHistory").findOne(
-      { table, status: { $in: ["success", "warning"] }, rowsInserted: { $gt: 0 } }, { sort: { startedAt: -1 }, projection: { startedAt: 1 } })));
-    const times = syncs.map((x) => (x?.startedAt ? new Date(x.startedAt).toISOString() : null));
-    const lastSync = times.filter(Boolean).sort().pop() || null;
-    const key = createHash("sha1").update(`${CLEAN_SNAPSHOT_ID}|${times.join("|")}`).digest("hex");
-    const cache = db.collection("dashboardCache");
-    const snap = await cache.findOne({ _id: CLEAN_SNAPSHOT_ID });
-    if (snap?.key === key) return JSON.parse(gunzipSync(snap.gz.buffer).toString("utf8"));
-    const payload = await buildCleaning(db, lastSync);
-    const gz = new Binary(gzipSync(Buffer.from(JSON.stringify(payload))));
-    await cache.replaceOne({ _id: CLEAN_SNAPSHOT_ID }, { key, gz, builtAt: new Date() }, { upsert: true });
-    return payload;
-  })();
-  g._sarClean = { at: Date.now(), data };
-  data.catch(() => { g._sarClean = undefined; });
-  return data;
-}
-
 // ---------------------------------------------------------------- BL movements (Trade Lane Detail)
 // Tank movements on one BL, from SARFD tblContainerMovement (export or import BL = the BL), oldest first per tank.
 // Rows: [tank, activity, date-time, from, to, vessel, voyage]
@@ -1454,7 +1352,6 @@ export async function runRequest(body, user) {
   if (body.dataset === "sales") return salesDataset();
   if (body.dataset === "blMoves") return blMoves(body);
   if (body.dataset === "mr") return mrDataset();
-  if (body.dataset === "cleaning") return cleaningDataset();
   if (body.dataset === "deploy") return deployDataset();
   if (body.dataset === "quotations") return quotationsDataset();
   if (body.dataset === "tanks") return tankStatusDataset();
