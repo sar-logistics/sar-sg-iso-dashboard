@@ -383,8 +383,7 @@
   .kpis.mr-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .mr-pivot th:not(:first-child), .mr-pivot td:not(:first-child) { text-align: right; }
   .mr-pivot td:first-child { min-width: 320px; }
-  .mr-pivot th.own-h { white-space: nowrap; } .mr-pivot th.own { white-space: normal; min-width: 110px; font-size: 10.5px; background: #F6F8FC; }
-  .mr-pivot td.own { background: #FAFBFE; } .mr-pivot .tg { margin-right: 6px; }
+  .mr-own td:first-child { min-width: 280px; } .mr-own td:nth-child(2) { min-width: 260px; max-width: 360px; color: inherit; }
   .mr-pivot tr.lv0 td { font-weight: 700; font-size: 13px; }
   .mr-pivot tbody tr.lv1 { background: #FCFDFF; }
   .mr-pivot tr.lv1 td:first-child { padding-left: 46px; color: var(--ink-soft); }
@@ -1192,7 +1191,7 @@ function crmBase(){
         </div>
       </div>
       <div class="sec-body">
-      <div id="mrTableView"><div class="tbl-wrap"><table class="mr-pivot" id="mrPivot"></table></div></div>
+      <div id="mrTableView"><div class="tbl-wrap"><table class="mr-depot mr-own" id="mrPivot"></table></div></div>
       <div id="mrChartView" class="hidden"><div class="chart"><canvas id="mrAgentChart"></canvas></div></div>
       </div>
     </section>
@@ -2900,7 +2899,7 @@ const MR_COLORS = { Empty: "#2563EB", "Loaded Full": "#1F8A4C", "Sent to Consign
                     "Under Cleaning": "#D98E04", "Under Repair": "#C24A2E", "Under Survey": "#C99A3B", Other: "#94A3B8" };
 const MR_LABEL = { Other: "Other Activity" };
 const PRINCIPAL_COLORS = ["#1E3A8A", "#0E9AA7", "#D98E04", "#7B5EA7", "#1F8A4C", "#C24A2E"];
-const mr = { data: null, tab: store.get("sar.mrTab", "inventory"), mode: "table", principal: "", open: new Set(), depotOpen: new Set(), ctryOpen: new Set(), depotQ: "", pendOpen: new Set(), pendCtryOpen: new Set(), pendQ: "", pendLines: null, drill: null, drillQ: "" };
+const mr = { data: null, tab: store.get("sar.mrTab", "inventory"), mode: "table", principal: "", open: new Set(), depotOpen: new Set(), ctryOpen: new Set(), ownerOpen: new Set(), depotQ: "", pendOpen: new Set(), pendCtryOpen: new Set(), pendQ: "", pendLines: null, drill: null, drillQ: "" };
 const n0 = (v) => Number(v || 0).toLocaleString("en-IN");
 const DAY_MS = 86400000;
 const idleDays = (t) => (t.date ? Math.max(0, Math.floor((Date.now() - new Date(t.date + "T00:00")) / DAY_MS)) : null);
@@ -3092,38 +3091,54 @@ function mrActivityRows(tanks) {
   for (const t of tanks) m.set(t.activity, (m.get(t.activity) || 0) + 1);
   return [...m].sort((a, b) => b[1] - a[1]);
 }
-// Tank Owner columns between Tanks and % of Total, collapsed under one header with +/−. Values are not taken from SARFD
-// (user, 9 Dec 2026): the cells stay blank until the owner source is given.
+// Tank Owner → Activity, laid out like the Depot Report: owner rows (collapsed, +) with their activities under them
+// (user, 9 Dec 2026). The owner is not taken from SARFD: until its source is loaded (t.owner), tanks sit under
+// "(Owner not set)"; the four owners are always listed.
 const TANK_OWNERS = ["CS Equipment I (Bermuda) Ltd", "DECCAN SHIPPING & LOGISTICS SDN BHD", "Queentainer Korea", "SAR Global PTE Ltd"];
+const NO_OWNER = "(Owner not set)";
+const tankOwner = (t) => t.owner || NO_OWNER;
+function mrOwnerGroups(tanks) {
+  const by = new Map(TANK_OWNERS.map((o) => [o, []]));
+  for (const t of tanks) { const o = tankOwner(t); if (!by.has(o)) by.set(o, []); by.get(o).push(t); }
+  return [...by].filter(([o, ts]) => ts.length || TANK_OWNERS.includes(o));
+}
 function renderMrPivot(tanks) {
-  const rows = mrActivityRows(tanks), total = tanks.length;
+  const total = tanks.length;
   const pct = (v) => (total ? v / total * 100 : 0);
   const pc = (v) => `<span class="pct-bar"><i style="width:${Math.min(100, pct(v)).toFixed(1)}%"></i></span>${pct(v).toFixed(0)}%`;
-  const num = (v, attrs) => `<button class="num" ${attrs}>${n0(v)}</button>`;
-  const open = !!mr.ownerOpen;
-  const ownerHead = `<th class="own-h"><button class="tg" data-own-tg="1" aria-expanded="${open}">${open ? "−" : "+"}</button>Tank Owner</th>`
-    + (open ? TANK_OWNERS.map((o) => `<th class="own">${esc(o)}</th>`).join("") : "");
-  const ownerCells = "<td></td>" + (open ? TANK_OWNERS.map(() => '<td class="own"></td>').join("") : "");
-  const cols = 4 + (open ? TANK_OWNERS.length : 0);
-  const body = rows.map(([a, v]) => {
-    const b = (tanks.find((t) => t.activity === a) || {}).bucket || "Other";
-    return `<tr class="lv0"><td><span class="dot" style="background:${MR_COLORS[b]}"></span> ${esc(a)}</td><td>${num(v, `data-a="${esc(a)}"`)}</td>${ownerCells}<td>${pc(v)}</td></tr>`;
-  }).join("");
-  $("mrPivot").innerHTML = `<thead><tr><th>Activity</th><th>Tanks</th>${ownerHead}<th>% of Total</th></tr></thead><tbody>${body
-    ? `<tr class="pgt"><td>GRAND TOTAL</td><td>${num(total, 'data-all="1"')}</td>${ownerCells}<td>100%</td></tr>` + body   // Grand Total on top (user, 26 Nov)
-    : `<tr><td colspan="${cols}" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>`}</tbody>`;
+  const num = (v, attrs) => (v ? `<button class="num" ${attrs}>${n0(v)}</button>` : '<span class="dash">–</span>');
+  let body = "";
+  for (const [o, ts] of mrOwnerGroups(tanks)) {
+    const acts = mrActivityRows(ts), open = ts.length > 0 && mr.ownerOpen.has(o);
+    body += `<tr class="dpc"><td title="${esc(o)}">${ts.length ? `<button class="tg" data-otg="${esc(o)}" aria-expanded="${open}">${open ? "−" : "+"}</button>` : ""}${esc(o)}</td>`
+      + `<td>${open || !ts.length ? "" : `<span class="dash">${acts.length} activit${acts.length === 1 ? "y" : "ies"}</span>`}</td>`
+      + `<td class="rt">${num(ts.length, `data-o="${esc(o)}"`)}</td><td>${ts.length ? pc(ts.length) : '<span class="dash">–</span>'}</td></tr>`;
+    if (open) body += acts.map(([a, v]) => {
+      const b = (ts.find((t) => t.activity === a) || {}).bucket || "Other";
+      return `<tr class="dp1"><td></td><td><span class="dot" style="background:${MR_COLORS[b]}"></span> ${esc(a)}</td>`
+        + `<td>${num(v, `data-o="${esc(o)}" data-a="${esc(a)}"`)}</td><td>${pc(v)}</td></tr>`;
+    }).join("");
+  }
+  $("mrPivot").innerHTML = `<thead><tr><th>Tank Owner</th><th>Activity</th><th class="rt">Tanks</th><th>% of Total</th></tr></thead><tbody>${total
+    ? `<tr class="pgt"><td>GRAND TOTAL</td><td></td><td>${num(total, 'data-all="1"')}</td><td>100%</td></tr>` + body   // Grand Total on top (user, 26 Nov)
+    : '<tr><td colspan="4" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>'}</tbody>`;
 }
 $("mrPivot").onclick = (e) => {
-  if (e.target.closest("[data-own-tg]")) { mr.ownerOpen = !mr.ownerOpen; return renderMrPivot(mrTanks()); }
+  const tg = e.target.closest("[data-otg]");
+  if (tg) { const o = tg.dataset.otg; mr.ownerOpen.has(o) ? mr.ownerOpen.delete(o) : mr.ownerOpen.add(o); return renderMrPivot(mrTanks()); }
   const b = e.target.closest("button.num"); if (!b) return;
-  if (b.dataset.all) return openTanks({ title: "All tanks" });
-  openTanks({ title: b.dataset.a, activity: b.dataset.a });
+  const { all, o, a } = b.dataset;
+  if (all) return openTanks({ title: "All tanks" });
+  openTanks({ title: [o, a].filter(Boolean).join(" › "), activity: a || undefined, test: (t) => tankOwner(t) === o });
 };
 $("mrPivotXlsx").onclick = () => {
-  const tanks = mrTanks(), total = tanks.length;
-  const rows = mrActivityRows(tanks).map(([a, v]) => ({ Activity: a, Tanks: v, "% of Total": total ? +(v / total * 100).toFixed(2) : 0 }));
-  rows.push({ Activity: "GRAND TOTAL", Tanks: total, "% of Total": total ? 100 : 0 });
-  writeXlsx(`SAR_Activity_${todayIso()}.xlsx`, [["Activity", rows, [40, 10, 12]]]);
+  const tanks = mrTanks(), total = tanks.length, p2 = (v) => (total ? +(v / total * 100).toFixed(2) : 0), rows = [];
+  for (const [o, ts] of mrOwnerGroups(tanks)) {
+    rows.push({ "Tank Owner": o, Activity: "", Tanks: ts.length, "% of Total": p2(ts.length) });
+    for (const [a, v] of mrActivityRows(ts)) rows.push({ "Tank Owner": o, Activity: a, Tanks: v, "% of Total": p2(v) });
+  }
+  rows.push({ "Tank Owner": "GRAND TOTAL", Activity: "", Tanks: total, "% of Total": total ? 100 : 0 });
+  writeXlsx(`SAR_Activity_${todayIso()}.xlsx`, [["Activity", rows, [36, 40, 10, 12]]]);
 };
 
 // ---- Depot Report: tanks at a depot (empty allocated / available, cleaning, repair, survey)
