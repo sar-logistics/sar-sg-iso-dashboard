@@ -397,6 +397,13 @@
   .mr-depot tr.dp0 td { font-weight: 700; }
   .mr-depot tr.dp1 { background: #FCFDFF; }
   .mr-depot .tg { margin-right: 6px; }
+  .cl-tree th:nth-child(-n+5), .cl-tree td:nth-child(-n+5) { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; }
+  .cl-tree td:nth-child(2) { color: inherit; }
+  .cl-tree td:nth-child(4) { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+  .cl-tree tr.dpl td { font-weight: 600; }
+  .cl-tree td.dg { color: #B42318; font-weight: 700; }
+  .cl-tree td.amt { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .cl-tree td.amt.txt { font-family: "Plus Jakarta Sans", sans-serif; color: #B42318; font-weight: 600; font-size: 11.5px; }
   .mr-depot th.rt, .mr-depot td.rt { background: #F0F4FF; font-weight: 700; }
   .mr-depot tfoot td, .mr-pivot tfoot td { font-family: "JetBrains Mono", monospace; }
   .mr-pend td:nth-child(2) { max-width: none; }
@@ -801,6 +808,7 @@ function crmBase(){
       <a href="/" class="sub" data-page="mr" data-sec="mrDetailsCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>Inventory Details</a>
       <a href="/" class="sub" data-page="mr" data-sec="mrDepotCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Depot Report</a>
       <a href="/" class="sub" data-page="mr" data-sec="mrPendCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Billing Pendency</a>
+      <a href="/" class="sub" data-page="mr" data-sec="mrCleanCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s-5 6-5 10a5 5 0 0 0 10 0c0-4-5-10-5-10z"/></svg>Cleaning Costs</a>
     </div>
     <a href="https://connect.sarlogisolutions.com/login?sso=1" id="crmLink" target="_blank" rel="noopener noreferrer" aria-label="SAR CRM (opens in a new tab)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg>
@@ -1220,6 +1228,20 @@ function crmBase(){
       </div>
       <div class="sec-body"><div class="tbl-wrap pend-wrap" style="max-height:640px"><table class="mr-depot mr-pend" id="mrPendTable"></table></div>
         <p class="foot" id="mrPendFoot" style="margin:10px 0 0"></p></div>
+    </section>
+  </div>
+  <div id="mrClean" class="hidden">   <!-- Cleaning Costs: from the "Cleaning Cost Demo" Google Sheet, not SARFD (user, 9 Dec 2026) -->
+    <section class="card panel" id="mrCleanCard">
+      <div class="tools" style="justify-content:space-between">
+        <div><h2>Cleaning Costs</h2><p class="sub" style="margin-bottom:0" id="clSub">Loading cleaning costs…</p></div>
+        <div class="tools" style="margin:0">
+          <input class="search" id="clQ" placeholder="Search product, depot, country…">
+          <button class="btn" id="clToggleAll">Expand all</button>
+        </div>
+      </div>
+      <div class="alert hidden" id="clErr" role="alert"></div>
+      <div class="tbl-wrap" style="max-height:680px"><table class="mr-depot cl-tree" id="clTable"></table></div>
+      <p class="foot" id="clFoot" style="margin:10px 0 0"></p>
     </section>
   </div>
   </div>
@@ -1971,7 +1993,7 @@ let perfOpen = true;    // Performance opens first with its sub-items shown; the
 let mrOpen = false, mrSec = "mrDetailsCard";
 // Tank Deployment / Tank Utilisation sit under Tank Insights (user, 25 Nov)
 let insOpen = false;
-const MR_SEC_BOX = { mrDetailsCard: "mrDetailsCard", mrDepotCard: "mrDepot", mrPendCard: "mrPending" };
+const MR_SEC_BOX = { mrDetailsCard: "mrDetailsCard", mrDepotCard: "mrDepot", mrPendCard: "mrPending", mrCleanCard: "mrClean" };
 function toggleSub(el) {
   if (el.closest('a[data-page="mr"]')) mrOpen = !mrOpen; else if (el.closest('a[data-group="ins"]')) insOpen = !insOpen; else perfOpen = !perfOpen;
   markPerfSub();
@@ -1981,6 +2003,7 @@ function openMrSection(id) {
   if (id === "mrDetailsCard") mr.mode = "table";   // Inventory Details always opens in Table view (user, 24 Nov)
   for (const [sec, box] of Object.entries(MR_SEC_BOX)) $(box).classList.toggle("hidden", sec !== id);
   if (id === "mrDetailsCard" && mr.data) renderInventory();   // the chart needs a visible box
+  if (id === "mrCleanCard") { if (cl.data) renderClean(); else loadClean(); }
   scrollTo({ top: 0 });
 }
 function markPerfSub(page = currentPage) {
@@ -2059,7 +2082,7 @@ async function loadData(withUser) {
     $("refreshBtn").disabled = false;
   }
 }
-$("refreshBtn").onclick = () => (currentPage === "mr" ? loadMr() : currentPage === "inv" ? loadInv(true) : currentPage === "dep" ? loadDep() : currentPage === "fin" ? loadFin() : currentPage === "quo" ? loadQuo() : currentPage === "tu" ? loadTu() : loadData(false));
+$("refreshBtn").onclick = () => (currentPage === "mr" ? (mrSec === "mrCleanCard" ? loadClean() : loadMr()) : currentPage === "inv" ? loadInv(true) : currentPage === "dep" ? loadDep() : currentPage === "fin" ? loadFin() : currentPage === "quo" ? loadQuo() : currentPage === "tu" ? loadTu() : loadData(false));
 
 // ============================================================ filter bar
 $("views").innerHTML = VIEWS.map(([v, l]) => `<option value="${v}">${l === "Custom Range" ? "Custom View" : `${l} View`}</option>`).join("");
@@ -4522,6 +4545,93 @@ $("fXlsx").onclick = () => {
 // ---- Excel helper: sheets = [[name, rows, column widths, date column index?]]
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
+// ============================================================ Cleaning Costs (M&R Operations)
+// Rows from the "Cleaning Cost Demo" Google Sheet 1WcshgXqvgj8GPBdTGj9dmcYPZYcAoKChSr6HRiyW2Nw (loaded into MongoDB
+// cleaningRates by sarfd_sync.py), not from SARFD (user, 9 Dec 2026). Same tree as before: Country → Location → Depot →
+// Product; Category and Reference Cost (USD) on product rows, the cost as the sheet writes it.
+const cl = { data: null, q: "", rows: [], ctryOpen: new Set(), locOpen: new Set(), depotOpen: new Set() };
+async function loadClean() {
+  $("clErr").classList.add("hidden");
+  try {
+    cl.data = await api("/api/mongo", { dataset: "cleaning" });
+    renderClean();
+  } catch (e) {
+    if (e.message === "signed out" || e.message === "no access") return;
+    $("clErr").textContent = "Could not load cleaning costs: " + e.message; $("clErr").classList.remove("hidden"); $("clSub").textContent = "";
+  }
+}
+$("clQ").oninput = (e) => { cl.q = e.target.value; renderClean(); };
+const CL_NO = { country: "(No country)", loc: "(No location)", depot: "(No depot)" };
+function cleanRows() {
+  const up = (v) => (v || "").replace(/\s+/g, " ").trim().toUpperCase();
+  const rows = (cl.data?.rows || []).map((r) => ({ product: (r.product || "").trim(), cat: up(r.category), cost: (r.cost || "").trim(),
+    country: up(r.country) || CL_NO.country, loc: up(r.location) || CL_NO.loc, depot: up(r.depot) || CL_NO.depot, i: r.row }));
+  const q = cl.q.trim().toLowerCase();
+  const shown = rows.filter((r) => !q || [r.product, r.depot, r.loc, r.country, r.cat].some((v) => v.toLowerCase().includes(q)));
+  const blank = (v, k) => v === CL_NO[k];
+  return shown.sort((a, b) => blank(a.country, "country") - blank(b.country, "country") || a.country.localeCompare(b.country)
+    || blank(a.loc, "loc") - blank(b.loc, "loc") || a.loc.localeCompare(b.loc)
+    || blank(a.depot, "depot") - blank(b.depot, "depot") || a.depot.localeCompare(b.depot)
+    || (!a.product) - (!b.product) || a.product.localeCompare(b.product) || a.i - b.i);
+}
+// split sorted rows into consecutive groups by key
+const clGroups = (rows, key) => { const out = []; for (const r of rows) { const k = key(r); if (!out.length || out.at(-1)[0] !== k) out.push([k, []]); out.at(-1)[1].push(r); } return out; };
+const clKeys = (rows) => ({ c: [...new Set(rows.map((r) => r.country))], l: [...new Set(rows.map((r) => r.country + "\u0001" + r.loc))],
+  d: [...new Set(rows.map((r) => r.country + "\u0001" + r.loc + "\u0001" + r.depot))] });
+const clAllOpen = (k) => k.c.length && k.c.every((x) => cl.ctryOpen.has(x)) && k.l.every((x) => cl.locOpen.has(x)) && k.d.every((x) => cl.depotOpen.has(x));
+// cost as the sheet writes it: a number shows as $0.00, anything else (CANNOT CLEAN, a € amount) as written
+function clCost(v) {
+  if (!v) return "<td></td>";
+  const n = v.replace(/,/g, "");
+  if (/^\d+(\.\d+)?$/.test(n)) return `<td class="amt rt">$${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`;
+  return `<td class="amt rt txt">${esc(/^cannot clean$/i.test(v) ? "CANNOT CLEAN" : v)}</td>`;
+}
+function renderClean() {
+  if (!cl.data) return;
+  const rows = cl.rows = cleanRows();
+  const nDep = new Set(rows.map((r) => r.country + "\u0001" + r.loc + "\u0001" + r.depot)).size, nCtry = new Set(rows.map((r) => r.country)).size;
+  $("clSub").textContent = `${n0(rows.length)} products at ${n0(nDep)} depots in ${n0(nCtry)} countr${nCtry === 1 ? "y" : "ies"}`;
+  const plural = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+  const tg = (attr, key, open) => `<button class="tg" ${attr}="${esc(key)}" aria-expanded="${open}">${open ? "−" : "+"}</button>`;
+  const searching = !!cl.q.trim();
+  let body = "";
+  for (const [c, cRows] of clGroups(rows, (r) => r.country)) {
+    const cOpen = searching || cl.ctryOpen.has(c), locs = clGroups(cRows, (r) => r.loc);
+    body += `<tr class="dpc"><td title="${esc(c)}">${tg("data-ctg", c, cOpen)}${esc(c)}</td>`
+      + `<td><span class="dash">${plural(locs.length, "location")}</span></td><td></td><td></td><td></td><td></td></tr>`;
+    if (!cOpen) continue;
+    for (const [l, lRows] of locs) {
+      const lKey = c + "\u0001" + l, lOpen = searching || cl.locOpen.has(lKey), deps = clGroups(lRows, (r) => r.depot);
+      body += `<tr class="dp0"><td></td><td title="${esc(l)}">${tg("data-ltg", lKey, lOpen)}${esc(l)}</td>`
+        + `<td>${lOpen ? "" : `<span class="dash">${plural(deps.length, "depot")}</span>`}</td><td></td><td></td><td></td></tr>`;
+      if (!lOpen) continue;
+      for (const [d, dRows] of deps) {
+        const dKey = lKey + "\u0001" + d, dOpen = searching || cl.depotOpen.has(dKey);
+        body += `<tr class="dpl"><td></td><td></td><td title="${esc(d)}">${tg("data-dtg", dKey, dOpen)}${esc(d)}</td>`
+          + `<td>${dOpen ? "" : `<span class="dash">${plural(dRows.length, "product")}</span>`}</td><td></td><td></td></tr>`;
+        if (dOpen) body += dRows.map((r) => `<tr class="dp1"><td></td><td></td><td></td><td title="${esc(r.product)}">${esc(r.product) || '<span class="dash">(No product)</span>'}</td>`
+          + `<td class="${r.cat === "DG" ? "dg" : ""}">${esc(r.cat)}</td>${clCost(r.cost)}</tr>`).join("");
+      }
+    }
+  }
+  $("clToggleAll").textContent = clAllOpen(clKeys(rows)) ? "Collapse all" : "Expand all";
+  $("clTable").innerHTML = `<thead><tr><th>Country</th><th>Location</th><th>Depot Name</th><th>Product</th><th>Category</th><th class="rt">Reference Cost (USD)</th></tr></thead><tbody>`
+    + (body || '<tr><td colspan="6" style="text-align:center;padding:30px;color:#94a3b8">No cleaning costs</td></tr>') + "</tbody>";
+  const at = cl.data.loadedAt ? new Date(cl.data.loadedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  $("clFoot").textContent = "Source: the Cleaning Cost Demo Google Sheet (not SARFD)" + (at ? `, loaded ${at}` : "") + ". Reference Cost (USD) as written in the sheet, on each product row.";
+}
+$("clToggleAll").onclick = () => {
+  const k = clKeys(cleanRows());
+  if (clAllOpen(k)) { cl.ctryOpen.clear(); cl.locOpen.clear(); cl.depotOpen.clear(); }
+  else { k.c.forEach((x) => cl.ctryOpen.add(x)); k.l.forEach((x) => cl.locOpen.add(x)); k.d.forEach((x) => cl.depotOpen.add(x)); }
+  renderClean();
+};
+$("clTable").onclick = (e) => {
+  for (const [attr, set] of [["ctg", cl.ctryOpen], ["ltg", cl.locOpen], ["dtg", cl.depotOpen]]) {
+    const b = e.target.closest(`[data-${attr}]`); if (!b) continue;
+    const k = b.dataset[attr]; set.has(k) ? set.delete(k) : set.add(k); return renderClean();
+  }
+};
 function writeXlsx(file, sheets) {
   if (!window.XLSX) { alert("The Excel library is still loading — try again in a moment."); return; }
   const wb = XLSX.utils.book_new();
