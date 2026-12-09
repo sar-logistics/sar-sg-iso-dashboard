@@ -397,11 +397,16 @@
   .mr-depot tr.dp0 td { font-weight: 700; }
   .mr-depot tr.dp1 { background: #FCFDFF; }
   .mr-depot .tg { margin-right: 6px; }
-  .cl-tree th:nth-child(-n+5), .cl-tree td:nth-child(-n+5) { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; }
+  .cl-tree th:nth-child(-n+9), .cl-tree td:nth-child(-n+9) { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; }
   .cl-tree td:nth-child(2) { color: inherit; }
-  .cl-tree td:nth-child(4) { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+  .cl-tree th, .cl-tree td { padding-left: 8px; padding-right: 8px; }
+  #clTable th { white-space: normal; vertical-align: bottom; }
+  .cl-tree td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cl-tree td:first-child { min-width: 110px; max-width: 140px; } .cl-tree td:nth-child(2) { max-width: 130px; }
+  .cl-tree td:nth-child(3) { max-width: 160px; } .cl-tree td:nth-child(4) { max-width: 220px; }
   .cl-tree tr.dpl td { font-weight: 600; }
   .cl-tree td.dg { color: #B42318; font-weight: 700; }
+  .cl-tree td:nth-child(n+6):nth-child(-n+9) { white-space: nowrap; font-size: 12px; }
   .cl-tree td.amt { font-family: "JetBrains Mono", ui-monospace, monospace; }
   .cl-tree td.amt.txt { font-family: "Plus Jakarta Sans", sans-serif; color: #B42318; font-weight: 600; font-size: 11.5px; }
   .mr-depot th.rt, .mr-depot td.rt { background: #F0F4FF; font-weight: 700; }
@@ -4564,7 +4569,7 @@ $("clQ").oninput = (e) => { cl.q = e.target.value; renderClean(); };
 const CL_NO = { country: "(No country)", loc: "(No location)", depot: "(No depot)" };
 function cleanRows() {
   const up = (v) => (v || "").replace(/\s+/g, " ").trim().toUpperCase();
-  const rows = (cl.data?.rows || []).map((r) => ({ product: (r.product || "").trim(), cat: up(r.category), cost: (r.cost || "").trim(), eur: r.costEur || "",
+  const rows = (cl.data?.rows || []).map((r) => ({ product: (r.product || "").trim(), cat: up(r.category), cost: (r.cost || "").trim(), eur: r.costEur || "", cas: (r.casNo || "").trim(), un: (r.un || "").trim(), cls: (r.class || "").trim(), pg: (r.packingGroup || "").trim(),
     country: up(r.country) || CL_NO.country, loc: up(r.location) || CL_NO.loc, depot: up(r.depot) || CL_NO.depot, i: r.row }));
   const q = cl.q.trim().toLowerCase();
   const shown = rows.filter((r) => !q || [r.product, r.depot, r.loc, r.country, r.cat].some((v) => v.toLowerCase().includes(q)));
@@ -4600,25 +4605,25 @@ function renderClean() {
   for (const [c, cRows] of clGroups(rows, (r) => r.country)) {
     const cOpen = searching || cl.ctryOpen.has(c), locs = clGroups(cRows, (r) => r.loc);
     body += `<tr class="dpc"><td title="${esc(c)}">${tg("data-ctg", c, cOpen)}${esc(c)}</td>`
-      + `<td><span class="dash">${plural(locs.length, "location")}</span></td><td></td><td></td><td></td><td></td></tr>`;
+      + `<td><span class="dash">${plural(locs.length, "location")}</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
     if (!cOpen) continue;
     for (const [l, lRows] of locs) {
       const lKey = c + "\u0001" + l, lOpen = searching || cl.locOpen.has(lKey), deps = clGroups(lRows, (r) => r.depot);
       body += `<tr class="dp0"><td></td><td title="${esc(l)}">${tg("data-ltg", lKey, lOpen)}${esc(l)}</td>`
-        + `<td>${lOpen ? "" : `<span class="dash">${plural(deps.length, "depot")}</span>`}</td><td></td><td></td><td></td></tr>`;
+        + `<td>${lOpen ? "" : `<span class="dash">${plural(deps.length, "depot")}</span>`}</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
       if (!lOpen) continue;
       for (const [d, dRows] of deps) {
         const dKey = lKey + "\u0001" + d, dOpen = searching || cl.depotOpen.has(dKey);
         body += `<tr class="dpl"><td></td><td></td><td title="${esc(d)}">${tg("data-dtg", dKey, dOpen)}${esc(d)}</td>`
-          + `<td>${dOpen ? "" : `<span class="dash">${plural(dRows.length, "product")}</span>`}</td><td></td><td></td></tr>`;
+          + `<td>${dOpen ? "" : `<span class="dash">${plural(dRows.length, "product")}</span>`}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
         if (dOpen) body += dRows.map((r) => `<tr class="dp1"><td></td><td></td><td></td><td title="${esc(r.product)}">${esc(r.product) || '<span class="dash">(No product)</span>'}</td>`
-          + `<td class="${r.cat === "DG" ? "dg" : ""}">${esc(r.cat)}</td>${clCost(r.cost, r.eur)}</tr>`).join("");
+          + `<td class="${r.cat === "DG" ? "dg" : ""}">${esc(r.cat)}</td><td>${esc(r.cas)}</td><td>${esc(r.un)}</td><td>${esc(r.cls)}</td><td>${esc(r.pg)}</td>${clCost(r.cost, r.eur)}</tr>`).join("");
       }
     }
   }
   $("clToggleAll").textContent = clAllOpen(clKeys(rows)) ? "Collapse all" : "Expand all";
-  $("clTable").innerHTML = `<thead><tr><th>Country</th><th>Location</th><th>Depot Name</th><th>Product</th><th>Category</th><th class="rt">Reference Cost (USD)</th></tr></thead><tbody>`
-    + (body || '<tr><td colspan="6" style="text-align:center;padding:30px;color:#94a3b8">No cleaning costs</td></tr>') + "</tbody>";
+  $("clTable").innerHTML = `<thead><tr><th>Country</th><th>Location</th><th>Depot Name</th><th>Product</th><th>Category</th><th>CAS No.</th><th>UN</th><th>Class</th><th>Packing Group</th><th class="rt">Reference Cost (USD)</th></tr></thead><tbody>`
+    + (body || '<tr><td colspan="10" style="text-align:center;padding:30px;color:#94a3b8">No cleaning costs</td></tr>') + "</tbody>";
   const at = cl.data.loadedAt ? new Date(cl.data.loadedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
   $("clFoot").textContent = "Source: the Cleaning Cost Demo Google Sheet (not SARFD)" + (at ? `, loaded ${at}` : "") + ". Reference Cost (USD) as written in the sheet, on each product row"
     + (cl.data.eurUsd ? `; * = euro cost in the sheet, converted at the ECB rate €1 = $${cl.data.eurUsd.rate} (${cl.data.eurUsd.date || "latest"}), hover for the euro amount.` : ".");

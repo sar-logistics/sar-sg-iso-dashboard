@@ -1327,7 +1327,7 @@ async function syncLog(user) {
 // ---------------------------------------------------------------- Cleaning Costs (M&R Operations)
 // From the "Cleaning Cost Demo" Google Sheet 1WcshgXqvgj8GPBdTGj9dmcYPZYcAoKChSr6HRiyW2Nw, not SARFD (user, 9 Dec 2026).
 // sarfd_sync.py copies the sheet into cleaningRates (one document per sheet row); the page builds Country → Location →
-// Depot → Product from it. Rows: { row, product, category, depot, location, country, cost } (cost as written in the sheet).
+// Depot → Product from it. Rows: { row, product, category, casNo, un, class, packingGroup, depot, location, country, cost } (cost as written in the sheet).
 const CLEAN_COLL = "cleaningRates";
 // Euro costs in the sheet (e.g. "171.30€") are shown in USD at the European Central Bank's latest EUR → USD reference rate
 // (user, 9 Dec 2026); the rate is read at most every 12 hours. If it can't be read, the euro amount is shown as written.
@@ -1350,7 +1350,7 @@ async function eurUsd() {
 const EUR_RE = /^(?:€|EUR)?\s*([\d.,]+)\s*(?:€|EUR)?$/i;
 async function cleaningDataset() {
   const db = await getDb();
-  const docs = await db.collection(CLEAN_COLL).find({}, { projection: { _id: 0, row: 1, product: 1, category: 1, depot: 1, location: 1, country: 1, cost: 1, loadedAt: 1 } })
+  const docs = await db.collection(CLEAN_COLL).find({}, { projection: { _id: 0, row: 1, product: 1, category: 1, casNo: 1, un: 1, class: 1, packingGroup: 1, depot: 1, location: 1, country: 1, cost: 1, loadedAt: 1 } })
     .sort({ row: 1 }).toArray();
   const loadedAt = docs.reduce((mx, d) => (d.loadedAt && +new Date(d.loadedAt) > mx ? +new Date(d.loadedAt) : mx), 0);
   const isEur = (c) => /€|EUR/i.test(c || "") && EUR_RE.test(String(c).trim());
