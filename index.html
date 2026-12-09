@@ -4482,7 +4482,7 @@ const clAllOpen = (k) => k.c.length && k.c.every((x) => cl.ctryOpen.has(x)) && k
 // a euro cost arrives already in USD (server, ECB rate) with the sheet's euro amount in costEur: shown on hover
 function clCost(v, eur) {
   if (!v) return "<td></td>";
-  const n = v.replace(/,/g, "");
+  const n = v.replace(/,/g, "").replace(/^(?:\$|USD)\s*/i, "");   // "$450" in the sheet is a USD amount too
   const r = cl.data?.eurUsd, tip = eur && r ? ` title="${esc(`${eur} in the sheet, at €1 = $${r.rate} (ECB ${r.date || ""})`)}"` : "";
   if (/^\d+(\.\d+)?$/.test(n)) return `<td class="amt rt"${tip}>$${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${tip ? " *" : ""}</td>`;
   return `<td class="amt rt txt">${esc(/^cannot clean$/i.test(v) ? "CANNOT CLEAN" : v)}</td>`;
