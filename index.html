@@ -383,6 +383,8 @@
   .kpis.mr-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .mr-pivot th:not(:first-child), .mr-pivot td:not(:first-child) { text-align: right; }
   .mr-pivot td:first-child { min-width: 320px; }
+  .mr-pivot th.own-h { white-space: nowrap; } .mr-pivot th.own { white-space: normal; min-width: 110px; font-size: 10.5px; background: #F6F8FC; }
+  .mr-pivot td.own { background: #FAFBFE; } .mr-pivot .tg { margin-right: 6px; }
   .mr-pivot tr.lv0 td { font-weight: 700; font-size: 13px; }
   .mr-pivot tbody tr.lv1 { background: #FCFDFF; }
   .mr-pivot tr.lv1 td:first-child { padding-left: 46px; color: var(--ink-soft); }
@@ -3119,20 +3121,29 @@ function mrActivityRows(tanks) {
   for (const t of tanks) m.set(t.activity, (m.get(t.activity) || 0) + 1);
   return [...m].sort((a, b) => b[1] - a[1]);
 }
+// Tank Owner columns between Tanks and % of Total, collapsed under one header with +/−. Values are not taken from SARFD
+// (user, 9 Dec 2026): the cells stay blank until the owner source is given.
+const TANK_OWNERS = ["CS Equipment I (Bermuda) Ltd", "DECCAN SHIPPING & LOGISTICS SDN BHD", "Queentainer Korea", "SAR Global PTE Ltd"];
 function renderMrPivot(tanks) {
   const rows = mrActivityRows(tanks), total = tanks.length;
   const pct = (v) => (total ? v / total * 100 : 0);
   const pc = (v) => `<span class="pct-bar"><i style="width:${Math.min(100, pct(v)).toFixed(1)}%"></i></span>${pct(v).toFixed(0)}%`;
   const num = (v, attrs) => `<button class="num" ${attrs}>${n0(v)}</button>`;
+  const open = !!mr.ownerOpen;
+  const ownerHead = `<th class="own-h"><button class="tg" data-own-tg="1" aria-expanded="${open}">${open ? "−" : "+"}</button>Tank Owner</th>`
+    + (open ? TANK_OWNERS.map((o) => `<th class="own">${esc(o)}</th>`).join("") : "");
+  const ownerCells = "<td></td>" + (open ? TANK_OWNERS.map(() => '<td class="own"></td>').join("") : "");
+  const cols = 4 + (open ? TANK_OWNERS.length : 0);
   const body = rows.map(([a, v]) => {
     const b = (tanks.find((t) => t.activity === a) || {}).bucket || "Other";
-    return `<tr class="lv0"><td><span class="dot" style="background:${MR_COLORS[b]}"></span> ${esc(a)}</td><td>${num(v, `data-a="${esc(a)}"`)}</td><td>${pc(v)}</td></tr>`;
+    return `<tr class="lv0"><td><span class="dot" style="background:${MR_COLORS[b]}"></span> ${esc(a)}</td><td>${num(v, `data-a="${esc(a)}"`)}</td>${ownerCells}<td>${pc(v)}</td></tr>`;
   }).join("");
-  $("mrPivot").innerHTML = `<thead><tr><th>Activity</th><th>Tanks</th><th>% of Total</th></tr></thead><tbody>${body
-    ? `<tr class="pgt"><td>GRAND TOTAL</td><td>${num(total, 'data-all="1"')}</td><td>100%</td></tr>` + body   // Grand Total on top (user, 26 Nov)
-    : '<tr><td colspan="3" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>'}</tbody>`;
+  $("mrPivot").innerHTML = `<thead><tr><th>Activity</th><th>Tanks</th>${ownerHead}<th>% of Total</th></tr></thead><tbody>${body
+    ? `<tr class="pgt"><td>GRAND TOTAL</td><td>${num(total, 'data-all="1"')}</td>${ownerCells}<td>100%</td></tr>` + body   // Grand Total on top (user, 26 Nov)
+    : `<tr><td colspan="${cols}" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>`}</tbody>`;
 }
 $("mrPivot").onclick = (e) => {
+  if (e.target.closest("[data-own-tg]")) { mr.ownerOpen = !mr.ownerOpen; return renderMrPivot(mrTanks()); }
   const b = e.target.closest("button.num"); if (!b) return;
   if (b.dataset.all) return openTanks({ title: "All tanks" });
   openTanks({ title: b.dataset.a, activity: b.dataset.a });
