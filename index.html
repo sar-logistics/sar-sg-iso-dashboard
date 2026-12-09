@@ -3119,12 +3119,15 @@ const NO_OWNER = "(Owner not set)";
 const ownerKey = (v) => (v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const OWNER_BY_KEY = new Map(TANK_OWNERS.map((o) => [ownerKey(o), o]));
 const tankOwner = (t) => { const v = (t.owner || t.lessor || "").trim(); return v ? OWNER_BY_KEY.get(ownerKey(v)) || v : NO_OWNER; };
+// only owners SARFD gives (user, 9 Dec 2026): no empty owner rows, tanks with no On Hire left out (Grand Total = owned tanks)
+const hasOwner = (t) => tankOwner(t) !== NO_OWNER;
 function mrOwnerGroups(tanks) {
   const by = new Map(TANK_OWNERS.map((o) => [o, []]));
-  for (const t of tanks) { const o = tankOwner(t); if (!by.has(o)) by.set(o, []); by.get(o).push(t); }
-  return [...by].filter(([o, ts]) => ts.length || TANK_OWNERS.includes(o));
+  for (const t of tanks.filter(hasOwner)) { const o = tankOwner(t); if (!by.has(o)) by.set(o, []); by.get(o).push(t); }
+  return [...by].filter(([, ts]) => ts.length);
 }
 function renderMrPivot(tanks) {
+  tanks = tanks.filter(hasOwner);
   const total = tanks.length;
   const pct = (v) => (total ? v / total * 100 : 0);
   const pc = (v) => `<span class="pct-bar"><i style="width:${Math.min(100, pct(v)).toFixed(1)}%"></i></span>${pct(v).toFixed(0)}%`;
@@ -3150,11 +3153,11 @@ $("mrPivot").onclick = (e) => {
   if (tg) { const o = tg.dataset.otg; mr.ownerOpen.has(o) ? mr.ownerOpen.delete(o) : mr.ownerOpen.add(o); return renderMrPivot(mrTanks()); }
   const b = e.target.closest("button.num"); if (!b) return;
   const { all, o, a } = b.dataset;
-  if (all) return openTanks({ title: "All tanks" });
+  if (all) return openTanks({ title: "All tanks with an owner", test: hasOwner });
   openTanks({ title: [o, a].filter(Boolean).join(" › "), activity: a || undefined, test: (t) => tankOwner(t) === o });
 };
 $("mrPivotXlsx").onclick = () => {
-  const tanks = mrTanks(), total = tanks.length, p2 = (v) => (total ? +(v / total * 100).toFixed(2) : 0), rows = [];
+  const tanks = mrTanks().filter(hasOwner), total = tanks.length, p2 = (v) => (total ? +(v / total * 100).toFixed(2) : 0), rows = [];
   for (const [o, ts] of mrOwnerGroups(tanks)) {
     rows.push({ "Tank Owner": o, Activity: "", Tanks: ts.length, "% of Total": p2(ts.length) });
     for (const [a, v] of mrActivityRows(ts)) rows.push({ "Tank Owner": o, Activity: a, Tanks: v, "% of Total": p2(v) });
