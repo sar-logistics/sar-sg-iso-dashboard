@@ -1329,12 +1329,38 @@ async function syncLog(user) {
 // sarfd_sync.py copies the sheet into cleaningRates (one document per sheet row); the page builds Country → Location →
 // Depot → Product from it. Rows: { row, product, category, depot, location, country, cost } (cost as written in the sheet).
 const CLEAN_COLL = "cleaningRates";
+// Euro costs in the sheet (e.g. "171.30€") are shown in USD at the European Central Bank's latest EUR → USD reference rate
+// (user, 9 Dec 2026); the rate is read at most every 12 hours. If it can't be read, the euro amount is shown as written.
+const ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
+async function eurUsd() {
+  if (g._sarEur && Date.now() - g._sarEur.at < 12 * 3600 * 1000) return g._sarEur.v;
+  try {
+    const r = await fetch(ECB_URL, { signal: AbortSignal.timeout(5000) });
+    const xml = await r.text();
+    const rate = Number((xml.match(/currency=['"]USD['"]\s+rate=['"]([\d.]+)['"]/) || [])[1]);
+    const date = (xml.match(/time=['"](\d{4}-\d{2}-\d{2})['"]/) || [])[1] || null;
+    if (!(rate > 0)) throw new Error("no USD rate in the ECB file");
+    g._sarEur = { at: Date.now(), v: { rate, date } };
+    return g._sarEur.v;
+  } catch (e) {
+    console.error("ECB rate", e.message);
+    return null;
+  }
+}
+const EUR_RE = /^(?:€|EUR)?\s*([\d.,]+)\s*(?:€|EUR)?$/i;
 async function cleaningDataset() {
   const db = await getDb();
   const docs = await db.collection(CLEAN_COLL).find({}, { projection: { _id: 0, row: 1, product: 1, category: 1, depot: 1, location: 1, country: 1, cost: 1, loadedAt: 1 } })
     .sort({ row: 1 }).toArray();
   const loadedAt = docs.reduce((mx, d) => (d.loadedAt && +new Date(d.loadedAt) > mx ? +new Date(d.loadedAt) : mx), 0);
-  return { rows: docs.map(({ loadedAt: _, ...r }) => r), loadedAt: loadedAt ? new Date(loadedAt).toISOString() : null };
+  const isEur = (c) => /€|EUR/i.test(c || "") && EUR_RE.test(String(c).trim());
+  const eur = docs.some((d) => isEur(d.cost)) ? await eurUsd() : null;
+  const rows = docs.map(({ loadedAt: _, ...r }) => {
+    if (!eur || !isEur(r.cost)) return r;
+    const amount = Number(String(r.cost).trim().match(EUR_RE)[1].replace(/,/g, ""));
+    return { ...r, cost: (Math.round(amount * eur.rate * 100) / 100).toFixed(2), costEur: r.cost };
+  });
+  return { rows, loadedAt: loadedAt ? new Date(loadedAt).toISOString() : null, eurUsd: eur };
 }
 
 // ---------------------------------------------------------------- BL movements (Trade Lane Detail)

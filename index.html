@@ -4564,7 +4564,7 @@ $("clQ").oninput = (e) => { cl.q = e.target.value; renderClean(); };
 const CL_NO = { country: "(No country)", loc: "(No location)", depot: "(No depot)" };
 function cleanRows() {
   const up = (v) => (v || "").replace(/\s+/g, " ").trim().toUpperCase();
-  const rows = (cl.data?.rows || []).map((r) => ({ product: (r.product || "").trim(), cat: up(r.category), cost: (r.cost || "").trim(),
+  const rows = (cl.data?.rows || []).map((r) => ({ product: (r.product || "").trim(), cat: up(r.category), cost: (r.cost || "").trim(), eur: r.costEur || "",
     country: up(r.country) || CL_NO.country, loc: up(r.location) || CL_NO.loc, depot: up(r.depot) || CL_NO.depot, i: r.row }));
   const q = cl.q.trim().toLowerCase();
   const shown = rows.filter((r) => !q || [r.product, r.depot, r.loc, r.country, r.cat].some((v) => v.toLowerCase().includes(q)));
@@ -4580,10 +4580,12 @@ const clKeys = (rows) => ({ c: [...new Set(rows.map((r) => r.country))], l: [...
   d: [...new Set(rows.map((r) => r.country + "\u0001" + r.loc + "\u0001" + r.depot))] });
 const clAllOpen = (k) => k.c.length && k.c.every((x) => cl.ctryOpen.has(x)) && k.l.every((x) => cl.locOpen.has(x)) && k.d.every((x) => cl.depotOpen.has(x));
 // cost as the sheet writes it: a number shows as $0.00, anything else (CANNOT CLEAN, a € amount) as written
-function clCost(v) {
+// a euro cost arrives already in USD (server, ECB rate) with the sheet's euro amount in costEur: shown on hover
+function clCost(v, eur) {
   if (!v) return "<td></td>";
   const n = v.replace(/,/g, "");
-  if (/^\d+(\.\d+)?$/.test(n)) return `<td class="amt rt">$${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`;
+  const r = cl.data?.eurUsd, tip = eur && r ? ` title="${esc(`${eur} in the sheet, at €1 = $${r.rate} (ECB ${r.date || ""})`)}"` : "";
+  if (/^\d+(\.\d+)?$/.test(n)) return `<td class="amt rt"${tip}>$${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${tip ? " *" : ""}</td>`;
   return `<td class="amt rt txt">${esc(/^cannot clean$/i.test(v) ? "CANNOT CLEAN" : v)}</td>`;
 }
 function renderClean() {
@@ -4610,7 +4612,7 @@ function renderClean() {
         body += `<tr class="dpl"><td></td><td></td><td title="${esc(d)}">${tg("data-dtg", dKey, dOpen)}${esc(d)}</td>`
           + `<td>${dOpen ? "" : `<span class="dash">${plural(dRows.length, "product")}</span>`}</td><td></td><td></td></tr>`;
         if (dOpen) body += dRows.map((r) => `<tr class="dp1"><td></td><td></td><td></td><td title="${esc(r.product)}">${esc(r.product) || '<span class="dash">(No product)</span>'}</td>`
-          + `<td class="${r.cat === "DG" ? "dg" : ""}">${esc(r.cat)}</td>${clCost(r.cost)}</tr>`).join("");
+          + `<td class="${r.cat === "DG" ? "dg" : ""}">${esc(r.cat)}</td>${clCost(r.cost, r.eur)}</tr>`).join("");
       }
     }
   }
@@ -4618,7 +4620,8 @@ function renderClean() {
   $("clTable").innerHTML = `<thead><tr><th>Country</th><th>Location</th><th>Depot Name</th><th>Product</th><th>Category</th><th class="rt">Reference Cost (USD)</th></tr></thead><tbody>`
     + (body || '<tr><td colspan="6" style="text-align:center;padding:30px;color:#94a3b8">No cleaning costs</td></tr>') + "</tbody>";
   const at = cl.data.loadedAt ? new Date(cl.data.loadedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-  $("clFoot").textContent = "Source: the Cleaning Cost Demo Google Sheet (not SARFD)" + (at ? `, loaded ${at}` : "") + ". Reference Cost (USD) as written in the sheet, on each product row.";
+  $("clFoot").textContent = "Source: the Cleaning Cost Demo Google Sheet (not SARFD)" + (at ? `, loaded ${at}` : "") + ". Reference Cost (USD) as written in the sheet, on each product row"
+    + (cl.data.eurUsd ? `; * = euro cost in the sheet, converted at the ECB rate €1 = $${cl.data.eurUsd.rate} (${cl.data.eurUsd.date || "latest"}), hover for the euro amount.` : ".");
 }
 $("clToggleAll").onclick = () => {
   const k = clKeys(cleanRows());
