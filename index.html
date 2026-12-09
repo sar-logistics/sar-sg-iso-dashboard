@@ -811,7 +811,6 @@ function crmBase(){
     </a>
     <div class="subnav hidden" id="mrNavSub">
       <a href="/" class="sub" data-page="mr" data-sec="mrDetailsCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>Inventory Details</a>
-      <a href="/" class="sub" data-page="mr" data-sec="mrDepotCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Depot Report</a>
       <a href="/" class="sub" data-page="mr" data-sec="mrPendCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Billing Pendency</a>
       <a href="/" class="sub" data-page="mr" data-sec="mrCleanCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s-5 6-5 10a5 5 0 0 0 10 0c0-4-5-10-5-10z"/></svg>Cleaning Costs</a>
     </div>
@@ -1208,19 +1207,6 @@ function crmBase(){
       <div id="mrChartView" class="hidden"><div class="chart"><canvas id="mrAgentChart"></canvas></div></div>
       </div>
     </section>
-
-  <div id="mrDepot" class="hidden">   <!-- Depot Report: shown on its own (sidebar sub-item) -->
-    <section class="card panel" id="mrDepotCard">
-      <div class="tools" style="justify-content:space-between">
-        <div><h2>Depot Report</h2><p class="sub" style="margin-bottom:0" id="mrDepotSub">Tanks at a depot (to-location of the latest movement)</p></div>
-        <div class="tools" style="margin:0">
-          <button class="btn" id="mrDepotToggleAll">Expand all</button>
-          <button class="btn" id="mrDepotXlsx">Export to Excel</button>
-        </div>
-      </div>
-      <div class="sec-body"><div class="tbl-wrap" style="max-height:640px"><table class="mr-depot" id="mrDepotTable"></table></div></div>
-    </section>
-  </div>
 
   <div id="mrPending" class="hidden">   <!-- Billing Pendency: shown on its own (sidebar sub-item) -->
     <section class="card panel" id="mrPendCard">
@@ -1998,7 +1984,7 @@ let perfOpen = true;    // Performance opens first with its sub-items shown; the
 let mrOpen = false, mrSec = "mrDetailsCard";
 // Tank Deployment / Tank Utilisation sit under Tank Insights (user, 25 Nov)
 let insOpen = false;
-const MR_SEC_BOX = { mrDetailsCard: "mrDetailsCard", mrDepotCard: "mrDepot", mrPendCard: "mrPending", mrCleanCard: "mrClean" };
+const MR_SEC_BOX = { mrDetailsCard: "mrDetailsCard", mrPendCard: "mrPending", mrCleanCard: "mrClean" };
 function toggleSub(el) {
   if (el.closest('a[data-page="mr"]')) mrOpen = !mrOpen; else if (el.closest('a[data-group="ins"]')) insOpen = !insOpen; else perfOpen = !perfOpen;
   markPerfSub();
@@ -2957,13 +2943,11 @@ $("mrTabs").onclick = (e) => { const b = e.target.closest("button[data-tab]"); i
 
 function renderMr() {
   if (!mr.data) return;
-  // Total Inventory and the Depot Report are shown together on one page
   $("mrTitle").textContent = "M&R Operations";
   const synced = mr.data.lastSync ? new Date(mr.data.lastSync).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
   $("mrSub").textContent = `Latest movement per tank · ${n0(mr.data.offHire || 0)} off-hired tanks excluded · movements up to ${mr.data.dataTo ? shortDate(mr.data.dataTo) : "—"} · synced ${synced}`;
   $("mrSub").title = $("mrSub").textContent;
   renderInventory();
-  renderDepot();
   renderPending();
 }
 
@@ -3169,8 +3153,8 @@ $("mrPivotXlsx").onclick = () => {
   writeXlsx(`SAR_Activity_${todayIso()}.xlsx`, [["Activity", rows, [36, 40, 10, 12]]]);
 };
 
-// ---- Depot Report: tanks at a depot (empty allocated / available, cleaning, repair, survey)
-// (ageing lives in the Tank Inventory report, so none here)
+// ---- depot status of a tank (empty allocated / available, cleaning, repair, survey): used by the tank list
+// (the Depot Report was removed from the dashboard: user, 9 Dec 2026)
 const DEPOT_COLS = [["alloc", "Allocated"], ["clean", "Under Cleaning"], ["repair", "Under Repair"], ["survey", "Under Survey"], ["avail", "Available"]];
 function depotCol(t) {
   if (t.bucket === "Under Cleaning") return "clean";
@@ -3187,104 +3171,6 @@ function depotCountry(depot) {
   const D = mr.data?.depots?.[locKey(depot)] || {};
   return ((D.filled || []).includes("country") ? "" : D.country) || NO_COUNTRY;
 }
-// rows: one per depot × agent, sorted country (most tanks first) → depot (most tanks first) → agent (user, 26 Nov: country-wise)
-function depotRows() {
-  const m = new Map();
-  for (const t of mrTanks()) {
-    const col = depotCol(t); if (!col) continue;
-    const depot = t.to || "(No location)", key = [depot, t.agent].join("\u0001");
-    let r = m.get(key);
-    if (!r) m.set(key, r = { country: depotCountry(depot), depot, agent: t.agent, total: 0, ...Object.fromEntries(DEPOT_COLS.map(([k]) => [k, 0])) });
-    r[col]++; r.total++;
-  }
-  const q = mr.depotQ.toLowerCase();
-  const rows = [...m.values()].filter((r) => !q || [r.country, r.depot, r.agent].some((v) => v.toLowerCase().includes(q)));
-  const add = (map, k, n) => map.set(k, (map.get(k) || 0) + n);
-  const depotTotal = new Map(), ctryTotal = new Map();
-  for (const r of rows) { add(depotTotal, r.depot, r.total); add(ctryTotal, r.country, r.total); }
-  return rows.sort((a, b) => (a.country === NO_COUNTRY) - (b.country === NO_COUNTRY) || ctryTotal.get(b.country) - ctryTotal.get(a.country) || a.country.localeCompare(b.country)
-    || depotTotal.get(b.depot) - depotTotal.get(a.depot) || a.depot.localeCompare(b.depot) || b.total - a.total);
-}
-function sumRows(rows, label) {
-  const o = { depot: label, agent: "", total: 0 };
-  for (const [k] of DEPOT_COLS) o[k] = 0;
-  for (const r of rows) { for (const [k] of DEPOT_COLS) o[k] += r[k]; o.total += r.total; }
-  return o;
-}
-function renderDepot() {
-  const rows = depotRows(), grand = sumRows(rows, "GRAND TOTAL");
-  const depots = new Set(rows.map((r) => r.depot)).size, nCtry = new Set(rows.map((r) => r.country)).size;
-  $("mrDepotSub").textContent = `${n0(grand.total)} tanks at ${n0(depots)} depots in ${n0(nCtry)} countr${nCtry === 1 ? "y" : "ies"} (to-location of the latest movement)`;
-  const cell = (v, attrs, cls = "") => `<td class="${cls}">${v ? `<button class="num" ${attrs}>${n0(v)}</button>` : '<span class="dash">–</span>'}</td>`;
-  // One row per depot with its totals; + opens it to show each agent at that depot.
-  const nums = (r, base) => cell(r.total, base, "rt") + DEPOT_COLS.map(([k]) => cell(r[k], `${base} data-c="${k}"`)).join("");   // Grand Total right after Depot Agent
-  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  let body = "", i = 0;
-  const searching = !!mr.depotQ;
-  // Country (open by default) → its depots → + for each depot's agents
-  while (i < rows.length) {
-    const c = rows[i].country, cRows = [];
-    while (i < rows.length && rows[i].country === c) cRows.push(rows[i++]);
-    const cOpen = searching || mr.ctryOpen.has(c)   /* collapsed by default (user, 26 Nov) */, cTot = sumRows(cRows, c), nDep = new Set(cRows.map((r) => r.depot)).size;
-    body += `<tr class="dpc"><td title="${esc(c)}"><button class="tg" data-ctg="${esc(c)}" aria-expanded="${cOpen}">${cOpen ? "−" : "+"}</button>${esc(c)}</td>`
-      + `<td><span class="dash">${plural(nDep, "depot")}</span></td><td></td>` + nums(cTot, `data-ctry="${esc(c)}"`) + "</tr>";
-    if (!cOpen) continue;
-    let j = 0;
-    while (j < cRows.length) {
-      const d = cRows[j].depot, group = [];
-      while (j < cRows.length && cRows[j].depot === d) group.push(cRows[j++]);
-      const open = searching || mr.depotOpen.has(d), tot = sumRows(group, d);
-      const agents = new Set(group.map((r) => r.agent)).size;
-      body += `<tr class="dp0"><td></td><td title="${esc(d)}"><button class="tg" data-dtg="${esc(d)}" aria-expanded="${open}">${open ? "−" : "+"}</button>${esc(d)}</td>`
-        + `<td>${open ? "" : `<span class="dash">${plural(agents, "agent")}</span>`}</td>`
-        + nums(tot, `data-d="${esc(d)}"`) + "</tr>";
-      if (open) body += group.map((r) => `<tr class="dp1"><td></td><td></td><td title="${esc(r.agent)}">${esc(r.agent)}</td>`
-        + nums(r, `data-d="${esc(r.depot)}" data-ag="${esc(r.agent)}"`) + "</tr>").join("");
-    }
-  }
-  const allDepots = [...new Set(rows.map((r) => r.depot))], allCtry = [...new Set(rows.map((r) => r.country))];
-  $("mrDepotToggleAll").textContent = allDepots.length && allDepots.every((d) => mr.depotOpen.has(d)) && allCtry.every((c) => mr.ctryOpen.has(c)) ? "Collapse all" : "Expand all";
-  $("mrDepotTable").innerHTML = `<thead><tr><th>Country</th><th>Depot Name</th><th>Depot Agent</th><th class="rt">Grand Total</th>${DEPOT_COLS.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead>
-    <tbody>${body ? `<tr class="pgt"><td>GRAND TOTAL</td><td></td><td></td>${nums(grand, 'data-all="1"')}</tr>` + body
-      : '<tr><td colspan="9" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>'}</tbody>`;   // Grand Total on top; numbers open the tanks (user, 26 Nov)
-}
-$("mrDepotToggleAll").onclick = () => {
-  const ds = [...new Set(depotRows().map((r) => r.depot))];
-  const cs = [...new Set(depotRows().map((r) => r.country))];
-  if (ds.length && ds.every((d) => mr.depotOpen.has(d)) && cs.every((c) => mr.ctryOpen.has(c))) { mr.depotOpen.clear(); mr.ctryOpen.clear(); }
-  else { for (const d of ds) mr.depotOpen.add(d); for (const c of cs) mr.ctryOpen.add(c); }
-  renderDepot();
-};
-$("mrDepotTable").onclick = (e) => {
-  const ct = e.target.closest("[data-ctg]");
-  if (ct) { const c = ct.dataset.ctg; mr.ctryOpen.has(c) ? mr.ctryOpen.delete(c) : mr.ctryOpen.add(c); return renderDepot(); }
-  const tg = e.target.closest("[data-dtg]");
-  if (tg) { const d = tg.dataset.dtg; mr.depotOpen.has(d) ? mr.depotOpen.delete(d) : mr.depotOpen.add(d); return renderDepot(); }
-  const b = e.target.closest("button.num"); if (!b) return;
-  const { d, ag, c, ctry, all } = b.dataset;
-  const label = (DEPOT_COLS.find(([k]) => k === c) || [])[1] || "All";
-  if (all) {   // Grand Total: the tanks behind every row shown (search applied)
-    const shown = new Set(depotRows().map((r) => r.depot + "\u0001" + r.agent));
-    return openTanks({ title: ["Grand Total", label].join(" › "), depotCol: c || "any", test: (t) => shown.has((t.to || "(No location)") + "\u0001" + t.agent) });
-  }
-  if (ctry) return openTanks({ title: [ctry, label].join(" › "), depotCol: c || "any", test: (t) => depotCountry(t.to || "(No location)") === ctry });
-  openTanks({ title: [d, ag, label].filter(Boolean).join(" › "), depot: d, agent: ag, depotCol: c || "any" });
-};
-$("mrDepotXlsx").onclick = () => {
-  const rows = depotRows(), out = [];
-  const conv = (r) => ({ Country: r.country ?? "", "Depot Name": r.depot, "Depot Agent": r.agent, "Grand Total": r.total,
-    ...Object.fromEntries(DEPOT_COLS.map(([k, l]) => [l, r[k]])) });
-  let i = 0;
-  while (i < rows.length) {
-    const d = rows[i].depot, group = [];
-    while (i < rows.length && rows[i].depot === d) group.push(rows[i++]);
-    out.push(...group.map(conv));
-    if (group.length > 1) out.push(conv({ ...sumRows(group, `${d} — TOTAL`) }));
-  }
-  out.push(conv(sumRows(rows, "GRAND TOTAL")));
-  writeXlsx(`SAR_Depot_Report_${todayIso()}.xlsx`, [["Depot Report", out, [22, 30, 34, 12, 10, 14, 12, 12, 10]]]);
-};
-
 // ---- tank list pop-up
 function tankMatches(t, f) {
   if (f.test && !f.test(t)) return false;
