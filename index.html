@@ -738,9 +738,11 @@
   .mr-pend thead th:nth-child(-n+6) { white-space: normal; text-overflow: clip; }
   .mr-pend tr > :nth-child(n+7) { padding-left: 6px; padding-right: 6px; min-width: 58px; }   /* month columns (user, 9 Dec: fit a laptop screen) */
   .mr-pend tr > :nth-child(-n+6) { box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
-  .mr-pend tr > :nth-child(1) { width: 125px; min-width: 125px; max-width: 125px; }
-  .mr-pend tr > :nth-child(2) { width: 175px; min-width: 175px; max-width: 175px; }
-  .mr-pend tr > :nth-child(3) { width: 190px; min-width: 190px; max-width: 190px; }
+  .mr-pend tr > :nth-child(1) { width: 140px; min-width: 140px; max-width: 140px; }
+  /* Depot Name / Tank widths follow what is open (user, 9 Dec): narrow until a country / depot is expanded */
+  .mr-pend { --pw2: 175px; --pw3: 190px; } .mr-pend.p-nodep { --pw2: 92px; } .mr-pend.p-notank { --pw3: 100px; }
+  .mr-pend tr > :nth-child(2) { width: var(--pw2); min-width: var(--pw2); max-width: var(--pw2); }
+  .mr-pend tr > :nth-child(3) { width: var(--pw3); min-width: var(--pw3); max-width: var(--pw3); }
   .mr-pend tr > :nth-child(4) { width: 80px; min-width: 80px; max-width: 80px; }
   .mr-pend tr > :nth-child(5) { width: 84px; min-width: 84px; max-width: 84px; }
   .mr-pend tr > :nth-child(6) { width: 98px; min-width: 98px; max-width: 98px; }
@@ -750,11 +752,11 @@
     .mr-pend thead th:nth-child(-n+6) { z-index: 5; background: var(--thead); }
     .mr-pend thead th.rt:nth-child(-n+6) { background: #E6EDFC; }
     .mr-pend tr > :nth-child(1) { left: 0px; }
-    .mr-pend tr > :nth-child(2) { left: 125px; }
-    .mr-pend tr > :nth-child(3) { left: 300px; }
-    .mr-pend tr > :nth-child(4) { left: 490px; }
-    .mr-pend tr > :nth-child(5) { left: 570px; }
-    .mr-pend tr > :nth-child(6) { left: 654px; }
+    .mr-pend tr > :nth-child(2) { left: 140px; }
+    .mr-pend tr > :nth-child(3) { left: calc(140px + var(--pw2)); }
+    .mr-pend tr > :nth-child(4) { left: calc(140px + var(--pw2) + var(--pw3)); }
+    .mr-pend tr > :nth-child(5) { left: calc(220px + var(--pw2) + var(--pw3)); }
+    .mr-pend tr > :nth-child(6) { left: calc(304px + var(--pw2) + var(--pw3)); }
     .mr-pend tr > :nth-child(6) { box-shadow: inset -1px 0 0 var(--line); }
   }
 </style>
@@ -3000,6 +3002,10 @@ function renderPending() {
   }
   const tanks = new Set(all.map((l) => l[PEND.c])).size;
   $("mrPendToggleAll").textContent = depots.length && depots.every(([d]) => mr.pendOpen.has(d)) && ctries.every(([c]) => mr.pendCtryOpen.has(c)) ? "Collapse all" : "Expand all";
+  const anyCtry = searching || ctries.some(([c]) => mr.pendCtryOpen.has(c)),
+    anyDepot = searching || ctries.some(([c, ds]) => mr.pendCtryOpen.has(c) && ds.some(([d]) => mr.pendOpen.has(d)));
+  $("mrPendTable").classList.toggle("p-nodep", !anyCtry);
+  $("mrPendTable").classList.toggle("p-notank", !anyDepot);
   $("mrPendTable").innerHTML = `<thead><tr><th>Country</th><th>Depot Name</th><th>Tank</th><th class="rt">Depot Entries</th><th class="rt">Booked</th><th class="rt">Unbooked</th>${months.map((mo) => `<th>${monthLabel(mo)}</th>`).join("")}</tr></thead>
     <tbody>${body ? `<tr class="pgt"><td>GRAND TOTAL</td><td></td><td>${n0(tanks)} tanks</td>${nums(all, "")}</tr>` + body
       : `<tr><td colspan="${6 + months.length}" style="text-align:center;padding:30px;color:#94a3b8">No depot entries</td></tr>`}</tbody>`;   // Grand Total on top (user, 26 Nov)
