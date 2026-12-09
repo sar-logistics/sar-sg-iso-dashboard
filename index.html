@@ -3111,11 +3111,14 @@ function mrActivityRows(tanks) {
   return [...m].sort((a, b) => b[1] - a[1]);
 }
 // Tank Owner → Activity, laid out like the Depot Report: owner rows (collapsed, +) with their activities under them
-// (user, 9 Dec 2026). The owner is not taken from SARFD: until its source is loaded (t.owner), tanks sit under
-// "(Owner not set)"; the four owners are always listed.
+// (user, 9 Dec 2026). Owner = the party on the tank's latest On Hire in SARFD (tblContainerTransaction, not SubLease;
+// the server sends it as t.lessor), written as in the owner list; a tank with no On Hire sits under "(Owner not set)".
+// The four owners are always listed.
 const TANK_OWNERS = ["CS Leasing Pte. Ltd", "DECCAN SHIPPING & LOGISTICS SDN BHD", "Queentainer Korea", "SAR Global PTE Ltd"];
 const NO_OWNER = "(Owner not set)";
-const tankOwner = (t) => t.owner || NO_OWNER;
+const ownerKey = (v) => (v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const OWNER_BY_KEY = new Map(TANK_OWNERS.map((o) => [ownerKey(o), o]));
+const tankOwner = (t) => { const v = (t.owner || t.lessor || "").trim(); return v ? OWNER_BY_KEY.get(ownerKey(v)) || v : NO_OWNER; };
 function mrOwnerGroups(tanks) {
   const by = new Map(TANK_OWNERS.map((o) => [o, []]));
   for (const t of tanks) { const o = tankOwner(t); if (!by.has(o)) by.set(o, []); by.get(o).push(t); }
