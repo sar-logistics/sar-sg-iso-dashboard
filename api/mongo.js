@@ -51,7 +51,7 @@ export class HttpError extends Error {
 // ---------------------------------------------------------------- sign-in
 
 // Roles limited to one report: they may only ask for these data sets (plus "me").
-const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr"] };
+const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr", "cleaning"] };
 const normRole = (r) => (r === "admin" || SINGLE_REPORT[r] ? r : "viewer");
 const list = (v) => (v || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
@@ -1316,6 +1316,45 @@ async function syncLog(user) {
   };
 }
 
+// ---------------------------------------------------------------- Cleaning Costs (M&R Operations)
+// From the "Cleaning Cost Demo" Google Sheet 1WcshgXqvgj8GPBdTGj9dmcYPZYcAoKChSr6HRiyW2Nw, not SARFD (user, 9 Dec 2026).
+// sarfd_sync.py copies the sheet into cleaningRates (one document per sheet row); the page builds Country → Location →
+// Depot → Product from it. Rows: { row, product, category, casNo, un, class, packingGroup, depot, location, country, cost } (cost as written in the sheet).
+const CLEAN_COLL = "cleaningRates";
+// Euro costs in the sheet (e.g. "171.30€") are shown in USD at the European Central Bank's latest EUR → USD reference rate
+// (user, 9 Dec 2026); the rate is read at most every 12 hours. If it can't be read, the euro amount is shown as written.
+const ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
+async function eurUsd() {
+  if (g._sarEur && Date.now() - g._sarEur.at < 12 * 3600 * 1000) return g._sarEur.v;
+  try {
+    const r = await fetch(ECB_URL, { signal: AbortSignal.timeout(5000) });
+    const xml = await r.text();
+    const rate = Number((xml.match(/currency=['"]USD['"]\s+rate=['"]([\d.]+)['"]/) || [])[1]);
+    const date = (xml.match(/time=['"](\d{4}-\d{2}-\d{2})['"]/) || [])[1] || null;
+    if (!(rate > 0)) throw new Error("no USD rate in the ECB file");
+    g._sarEur = { at: Date.now(), v: { rate, date } };
+    return g._sarEur.v;
+  } catch (e) {
+    console.error("ECB rate", e.message);
+    return null;
+  }
+}
+const EUR_RE = /^(?:€|EUR)?\s*([\d.,]+)\s*(?:€|EUR)?$/i;
+async function cleaningDataset() {
+  const db = await getDb();
+  const docs = await db.collection(CLEAN_COLL).find({}, { projection: { _id: 0, row: 1, product: 1, category: 1, casNo: 1, un: 1, class: 1, packingGroup: 1, depot: 1, location: 1, country: 1, cost: 1, loadedAt: 1 } })
+    .sort({ row: 1 }).toArray();
+  const loadedAt = docs.reduce((mx, d) => (d.loadedAt && +new Date(d.loadedAt) > mx ? +new Date(d.loadedAt) : mx), 0);
+  const isEur = (c) => /€|EUR/i.test(c || "") && EUR_RE.test(String(c).trim());
+  const eur = docs.some((d) => isEur(d.cost)) ? await eurUsd() : null;
+  const rows = docs.map(({ loadedAt: _, ...r }) => {
+    if (!eur || !isEur(r.cost)) return r;
+    const amount = Number(String(r.cost).trim().match(EUR_RE)[1].replace(/,/g, ""));
+    return { ...r, cost: (Math.round(amount * eur.rate * 100) / 100).toFixed(2), costEur: r.cost };
+  });
+  return { rows, loadedAt: loadedAt ? new Date(loadedAt).toISOString() : null, eurUsd: eur };
+}
+
 // ---------------------------------------------------------------- BL movements (Trade Lane Detail)
 // Tank movements on one BL, from SARFD tblContainerMovement (export or import BL = the BL), oldest first per tank.
 // Rows: [tank, activity, date-time, from, to, vessel, voyage]
@@ -1344,6 +1383,7 @@ export async function runRequest(body, user) {
   if (body.dataset === "sales") return salesDataset();
   if (body.dataset === "blMoves") return blMoves(body);
   if (body.dataset === "mr") return mrDataset();
+  if (body.dataset === "cleaning") return cleaningDataset();
   if (body.dataset === "deploy") return deployDataset();
   if (body.dataset === "quotations") return quotationsDataset();
   if (body.dataset === "tanks") return tankStatusDataset();
