@@ -4572,7 +4572,8 @@ function cleanRows() {
   const rows = (cl.data?.rows || []).map((r) => ({ product: (r.product || "").trim(), cat: up(r.category), cost: (r.cost || "").trim(), eur: r.costEur || "", cas: (r.casNo || "").trim(), un: (r.un || "").trim(), cls: (r.class || "").trim(), pg: (r.packingGroup || "").trim(),
     country: up(r.country) || CL_NO.country, loc: up(r.location) || CL_NO.loc, depot: up(r.depot) || CL_NO.depot, i: r.row }));
   const q = cl.q.trim().toLowerCase();
-  const shown = rows.filter((r) => !q || [r.product, r.depot, r.loc, r.country, r.cat].some((v) => v.toLowerCase().includes(q)));
+  // rows with no country in the sheet are left out (user, 9 Dec 2026)
+  const shown = rows.filter((r) => r.country !== CL_NO.country).filter((r) => !q || [r.product, r.depot, r.loc, r.country, r.cat].some((v) => v.toLowerCase().includes(q)));
   const blank = (v, k) => v === CL_NO[k];
   return shown.sort((a, b) => blank(a.country, "country") - blank(b.country, "country") || a.country.localeCompare(b.country)
     || blank(a.loc, "loc") - blank(b.loc, "loc") || a.loc.localeCompare(b.loc)
