@@ -3120,7 +3120,7 @@ const TANK_OWNERS = ["CS Leasing Pte. Ltd", "DECCAN SHIPPING & LOGISTICS SDN BHD
 const NO_OWNER = "(Owner not set)";
 const ownerKey = (v) => (v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const OWNER_BY_KEY = new Map(TANK_OWNERS.map((o) => [ownerKey(o), o]));
-// t.owner = On Hire partyName, else the latest SubLease partyName (server, 10 Dec 2026); t.lessor for older snapshots
+// t.owner = On Hire partyName, else SAR LOGISOLUTIONS USA INC as in SARFD's report (server, 10 Dec 2026); t.lessor for older snapshots
 const tankOwner = (t) => { const v = (t.owner || t.lessor || "").trim(); return v ? OWNER_BY_KEY.get(ownerKey(v)) || v : NO_OWNER; };
 // only owners SARFD gives (user, 9 Dec 2026); tanks with no owner in a last "(Owner not set)" row, Grand Total = all tanks (10 Dec).
 // Rows = every On Hire party in SARFD (mr.data.owners, most tanks first), even with no tanks in inventory now (user, 10 Dec 2026)
