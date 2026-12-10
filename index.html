@@ -3122,7 +3122,7 @@ const ownerKey = (v) => (v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const OWNER_BY_KEY = new Map(TANK_OWNERS.map((o) => [ownerKey(o), o]));
 // t.owner = On Hire partyName, else the latest SubLease partyName (server, 10 Dec 2026); t.lessor for older snapshots
 const tankOwner = (t) => { const v = (t.owner || t.lessor || "").trim(); return v ? OWNER_BY_KEY.get(ownerKey(v)) || v : NO_OWNER; };
-// only owners SARFD gives (user, 9 Dec 2026); tanks with no On Hire left out (Grand Total = owned tanks).
+// only owners SARFD gives (user, 9 Dec 2026); tanks with no owner in a last "(Owner not set)" row, Grand Total = all tanks (10 Dec).
 // Rows = every On Hire party in SARFD (mr.data.owners, most tanks first), even with no tanks in inventory now (user, 10 Dec 2026)
 const hasOwner = (t) => tankOwner(t) !== NO_OWNER;
 const ownerName = (v) => OWNER_BY_KEY.get(ownerKey(v)) || v;
@@ -3133,10 +3133,12 @@ function mrOwnerGroups(tanks) {
   const sarfd = (mr.data?.owners || []).map(ownerName);
   const by = new Map([...sarfd, ...EXTRA_OWNERS.filter((o) => !sarfd.some((x) => ownerKey(x) === ownerKey(o)))].map((o) => [o, []]));
   for (const t of tanks.filter(hasOwner)) { const o = tankOwner(t); if (!by.has(o)) by.set(o, []); by.get(o).push(t); }
-  return [...by].sort((a, b) => b[1].length - a[1].length);   // owners with tanks now first; the rest keep SARFD's order
+  const rows = [...by].sort((a, b) => b[1].length - a[1].length);   // owners with tanks now first; the rest keep SARFD's order
+  // tanks with no hire row in SARFD go in a last row, so the Grand Total is every tank (user, 10 Dec 2026)
+  const none = tanks.filter((t) => !hasOwner(t));
+  return none.length ? [...rows, [NO_OWNER, none]] : rows;
 }
 function renderMrPivot(tanks) {
-  tanks = tanks.filter(hasOwner);
   const total = tanks.length;
   const pct = (v) => (total ? v / total * 100 : 0);
   const pc = (v) => `<span class="pct-bar"><i style="width:${Math.min(100, pct(v)).toFixed(1)}%"></i></span>${pct(v).toFixed(0)}%`;
@@ -3171,11 +3173,11 @@ $("mrPivot").onclick = (e) => {
   if (tg) { const o = tg.dataset.otg; mr.ownerOpen.has(o) ? mr.ownerOpen.delete(o) : mr.ownerOpen.add(o); return renderMrPivot(mrTanks()); }
   const b = e.target.closest("button.num"); if (!b) return;
   const { all, o, a } = b.dataset;
-  if (all) return openTanks({ title: "All tanks with an owner", test: hasOwner });
+  if (all) return openTanks({ title: "All tanks" });
   openTanks({ title: [o, a].filter(Boolean).join(" › "), activity: a || undefined, test: (t) => tankOwner(t) === o });
 };
 $("mrPivotXlsx").onclick = () => {
-  const tanks = mrTanks().filter(hasOwner), total = tanks.length, p2 = (v) => (total ? +(v / total * 100).toFixed(2) : 0), rows = [];
+  const tanks = mrTanks(), total = tanks.length, p2 = (v) => (total ? +(v / total * 100).toFixed(2) : 0), rows = [];
   for (const [o, ts] of mrOwnerGroups(tanks)) {
     rows.push({ "Tank Owner": o, Activity: "", Tanks: ts.length, "% of Total": p2(ts.length) });
     for (const [a, v] of mrActivityRows(ts)) rows.push({ "Tank Owner": o, Activity: a, Tanks: v, "% of Total": p2(v) });
