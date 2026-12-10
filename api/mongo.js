@@ -309,7 +309,7 @@ async function salesDataset() {
 // (tblContainerRepair.principalName and tblInvoice.principalName are blank for most tanks).
 
 const DEFAULT_PRINCIPAL = "SAR LOGISOLUTIONS PTE. LTD.";
-const MR_SNAPSHOT_ID = "mr-inventory-v16c";   // main's own id (staging uses mr-inventory-vNN); v16c: SubLease-party fallback
+const MR_SNAPSHOT_ID = "mr-inventory-v16d";   // main's own id (staging uses mr-inventory-vNN); v16d: no On Hire → SAR LOGISOLUTIONS USA INC
 // Dummy depots in SARFD (test entries, not real depots): left out of M&R Operations / Current Tank Inventory (user, 25 Nov 2026)
 const DUMMY_DEPOTS = new Set(["TACOMA DEPOT"]);
 const isDummyDepot = (v) => DUMMY_DEPOTS.has(s(v).toUpperCase());
@@ -329,6 +329,7 @@ function mrBucket(activity) {
   return "Other";
 }
 
+const NO_ON_HIRE_OWNER = "SAR LOGISOLUTIONS USA INC";
 async function buildMr(db, lastSync) {
   const [txns, latest] = await Promise.all([
     db.collection("tblContainerTransaction").find({}, { projection: { _id: 0, containerTransactionNo: 1, containerTransactionId: 1,
@@ -373,9 +374,9 @@ async function buildMr(db, lastSync) {
       c, size: s(m.size), type: s(m.type), activity, bucket: mrBucket(activity), date: day(m.date),
       principal: t.on?.company || t.any?.company || DEFAULT_PRINCIPAL,
       lessor: t.on?.party || "",
-      // Tank Owner = partyName of the latest On Hire; a tank with no On Hire takes the partyName of its latest
-      // SubLease On/Off Hire (user, 10 Dec 2026)
-      owner: t.on?.party || t.sub?.party || "", ownerFrom: t.on?.party ? "On Hire" : t.sub?.party ? t.sub.page : "",
+      // Tank Owner = partyName of the latest On Hire; a tank with no On Hire is SAR LOGISOLUTIONS USA INC, as in SARFD's own
+      // Current Inventory report (sheet 1R4FdvrA…, user, 10 Dec 2026; replaces the SubLease-party fallback)
+      owner: t.on?.party || NO_ON_HIRE_OWNER, ownerFrom: t.on?.party ? "On Hire" : "No On Hire",
       agent: s(m.agent) || "(Unknown)", agentBranch: s(m.agentBranch),
       from: s(m.from), to: s(m.to), vessel: s(m.vessel), voyage: s(m.voyage),
       jobNo: m.jobNo == null ? "" : String(m.jobNo).trim(), importBl: s(m.importBl), exportBl: s(m.exportBl),
