@@ -1200,15 +1200,10 @@ function crmBase(){
         <div class="tools" style="margin:0">
           <button class="btn" id="mrOwnerToggleAll">Expand all</button>
           <button class="btn" id="mrPivotXlsx">Export to Excel</button>
-          <div class="view-toggle" id="mrViewToggle" role="group" aria-label="Show as">
-          <button data-mode="table"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>Table</button>
-          <button data-mode="chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Chart</button>
-        </div>
         </div>
       </div>
       <div class="sec-body">
       <div id="mrTableView"><div class="tbl-wrap"><table class="mr-depot mr-own" id="mrPivot"></table></div></div>
-      <div id="mrChartView" class="hidden"><div class="chart"><canvas id="mrAgentChart"></canvas></div></div>
       </div>
     </section>
 
@@ -3068,43 +3063,11 @@ $("mrPendXlsx").onclick = () => {   // the depot × month table and every depot 
   writeXlsx(`SAR_Billing_Pendency_${todayIso()}.xlsx`, [["By Depot (Unbooked)", out, [22, 30, 14, 12, 10, 10, ...months.map(() => 10)]], ["Depot Entries", all.map(pendRow), PEND_WIDTHS, 4]]);
 };
 
-// ---- Total Inventory
+// ---- Total Inventory: table only (the Chart view was removed at the user's request, 10 Dec 2026)
 function renderInventory() {
-  const tanks = mrTanks(), total = tanks.length;   // (no KPI cards above the sections: removed at the user's request, 24 Nov 2026)
-
-  // Table and Chart are separate views; only the visible one is drawn (Chart.js can't size a hidden canvas).
-  const chart = mr.mode === "chart";
-  for (const b of $("mrViewToggle").children) b.setAttribute("aria-pressed", b.dataset.mode === mr.mode);
-  $("mrChartView").classList.toggle("hidden", !chart);
-  $("mrTableView").classList.toggle("hidden", chart);
-  $("mrPivotXlsx").classList.toggle("hidden", chart);
-  $("mrOwnerToggleAll").classList.toggle("hidden", chart);
-  $("mrViewSub").textContent = chart ? "Top 10 agents holding tanks (agent on the latest movement) — click a bar for the tanks"
-                                     : "Tanks by current activity — click a number for the tanks";
-  if (!chart) return renderMrPivot(tanks);
-
-  // agents (top 10)
-  const agents = [...tanks.reduce((m, t) => m.set(t.agent, (m.get(t.agent) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).slice(0, 10);
-  charts.mrAgent?.destroy();
-  charts.mrAgent = new Chart($("mrAgentChart"), {
-    type: "bar",
-    data: { labels: agents.map((a) => a[0]), datasets: [{ data: agents.map((a) => a[1]), backgroundColor: "#2563eb", borderRadius: 4, maxBarThickness: 26 }] },
-    options: {
-      indexAxis: "y", maintainAspectRatio: false, animation: false, layout: { padding: { right: 70 } },
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${n0(c.raw)} tanks (${(c.raw / total * 100).toFixed(1)}%)` } },
-                 valueLabels: { format: (v) => `${n0(v)} (${(v / total * 100).toFixed(1)}%)` } },
-      scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "#e2e8f0" } },
-                y: { afterFit: (ax) => { ax.width = Math.max(ax.width, 240); }, ticks: { callback: (_, i) => trunc(agents[i]?.[0] || "", 34), color: "#334155", font: { size: 11 } }, grid: { display: false } } },
-      onClick: (_, els) => { if (els[0]) openTanks({ title: `Agent: ${agents[els[0].index][0]}`, agent: agents[els[0].index][0] }); },
-      onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
-    },
-  });
-
+  $("mrViewSub").textContent = "Tanks by current activity — click a number for the tanks";
+  renderMrPivot(mrTanks());
 }
-$("mrViewToggle").onclick = (e) => {
-  const m = e.target.closest("button[data-mode]")?.dataset.mode;
-  if (m && m !== mr.mode) { mr.mode = m; renderInventory(); }
-};
 
 // Tanks by current activity (largest first); click a number for the tanks
 function mrActivityRows(tanks) {
