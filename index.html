@@ -3133,7 +3133,9 @@ function mrOwnerGroups(tanks) {
   const sarfd = (mr.data?.owners || []).map(ownerName);
   const by = new Map([...sarfd, ...EXTRA_OWNERS.filter((o) => !sarfd.some((x) => ownerKey(x) === ownerKey(o)))].map((o) => [o, []]));
   for (const t of tanks.filter(hasOwner)) { const o = tankOwner(t); if (!by.has(o)) by.set(o, []); by.get(o).push(t); }
-  const rows = [...by].sort((a, b) => b[1].length - a[1].length);   // owners with tanks now first; the rest keep SARFD's order
+  // owners with no tanks in inventory are not listed (user, 10 Dec 2026: removed Tranceglobal, Al Barrak, Bulk Tainer,
+  // Queentainer Co. Ltd.); an owner shows again as soon as one of its tanks is in inventory
+  const rows = [...by].filter(([, ts]) => ts.length).sort((a, b) => b[1].length - a[1].length);
   // tanks with no hire row in SARFD go in a last row, so the Grand Total is every tank (user, 10 Dec 2026)
   const none = tanks.filter((t) => !hasOwner(t));
   return none.length ? [...rows, [NO_OWNER, none]] : rows;
