@@ -309,7 +309,7 @@ async function salesDataset() {
 // (tblContainerRepair.principalName and tblInvoice.principalName are blank for most tanks).
 
 const DEFAULT_PRINCIPAL = "SAR LOGISOLUTIONS PTE. LTD.";
-const MR_SNAPSHOT_ID = "mr-inventory-v17";
+const MR_SNAPSHOT_ID = "mr-inventory-v18";   // v18: owners (every On Hire party in SARFD)
 // Dummy depots in SARFD (test entries, not real depots): left out of M&R Operations / Current Tank Inventory (user, 25 Nov 2026)
 const DUMMY_DEPOTS = new Set(["TACOMA DEPOT"]);
 const isDummyDepot = (v) => DUMMY_DEPOTS.has(s(v).toUpperCase());
@@ -382,7 +382,17 @@ async function buildMr(db, lastSync) {
   const shown = tanks.filter((t) => !isDummyDepot(t.to));   // a tank sitting at a dummy depot is not shown
   for (const k of Object.keys(depots)) if (isDummyDepot(k)) delete depots[k];
   const dataTo = latest.reduce((mx, m) => (m.date && +new Date(m.date) > mx ? +new Date(m.date) : mx), 0);
-  return { tanks: shown, offHire, depots, pending, lastSync, dataTo: dataTo ? day(dataTo) : null, generatedAt: new Date().toISOString() };
+  // Tank owners = every party SARFD has on an On Hire (not SubLease), most tanks first; the page lists them all,
+  // with the tanks still in inventory under each (user, 10 Dec 2026)
+  const ownerTanks = new Map();
+  for (const x of txns) {
+    const c = s(x.detailContainerNo), p = s(x.partyName);
+    if (x.pageTypeName !== "On Hire" || !c || !p) continue;
+    if (!ownerTanks.has(p)) ownerTanks.set(p, new Set());
+    ownerTanks.get(p).add(c);
+  }
+  const owners = [...ownerTanks].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0])).map(([p]) => p);
+  return { tanks: shown, offHire, owners, depots, pending, lastSync, dataTo: dataTo ? day(dataTo) : null, generatedAt: new Date().toISOString() };
 }
 
 // Billing pendency (M&R Operations): is the depot cost booked for every time a tank came into a depot (from PEND_FROM)?
