@@ -309,7 +309,7 @@ async function salesDataset() {
 // (tblContainerRepair.principalName and tblInvoice.principalName are blank for most tanks).
 
 const DEFAULT_PRINCIPAL = "SAR LOGISOLUTIONS PTE. LTD.";
-const MR_SNAPSHOT_ID = "mr-inventory-v16b";   // v16b: owners (every On Hire party in SARFD); staging uses its own id
+const MR_SNAPSHOT_ID = "mr-inventory-v16c";   // main's own id (staging uses mr-inventory-vNN); v16c: SubLease-party fallback
 // Dummy depots in SARFD (test entries, not real depots): left out of M&R Operations / Current Tank Inventory (user, 25 Nov 2026)
 const DUMMY_DEPOTS = new Set(["TACOMA DEPOT"]);
 const isDummyDepot = (v) => DUMMY_DEPOTS.has(s(v).toUpperCase());
@@ -354,6 +354,7 @@ async function buildMr(db, lastSync) {
     const newer = (x) => !x || key[0] > x.key[0] || (key[0] === x.key[0] && key[1] > x.key[1]);
     const entry = { key, company: company.get(t.containerTransactionNo) || "", party: s(t.partyName), page: s(t.pageTypeName) };
     if (t.pageTypeName === "On Hire" && newer(cur.on)) cur.on = entry;
+    if (/^SubLease (On|Off) Hire$/.test(s(t.pageTypeName)) && newer(cur.sub)) cur.sub = entry;
     if (newer(cur.any)) cur.any = entry;
     byTank.set(c, cur);
   }
@@ -372,6 +373,9 @@ async function buildMr(db, lastSync) {
       c, size: s(m.size), type: s(m.type), activity, bucket: mrBucket(activity), date: day(m.date),
       principal: t.on?.company || t.any?.company || DEFAULT_PRINCIPAL,
       lessor: t.on?.party || "",
+      // Tank Owner = partyName of the latest On Hire; a tank with no On Hire takes the partyName of its latest
+      // SubLease On/Off Hire (user, 10 Dec 2026)
+      owner: t.on?.party || t.sub?.party || "", ownerFrom: t.on?.party ? "On Hire" : t.sub?.party ? t.sub.page : "",
       agent: s(m.agent) || "(Unknown)", agentBranch: s(m.agentBranch),
       from: s(m.from), to: s(m.to), vessel: s(m.vessel), voyage: s(m.voyage),
       jobNo: m.jobNo == null ? "" : String(m.jobNo).trim(), importBl: s(m.importBl), exportBl: s(m.exportBl),
