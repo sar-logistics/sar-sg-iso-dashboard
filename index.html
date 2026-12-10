@@ -3116,7 +3116,7 @@ function mrActivityRows(tanks) {
 // (user, 9 Dec 2026). Owner = the party on the tank's latest On Hire in SARFD (tblContainerTransaction, not SubLease;
 // the server sends it as t.lessor), written as in the owner list; a tank with no On Hire sits under "(Owner not set)".
 // The four owners are always listed.
-const TANK_OWNERS = ["CS Leasing Pte. Ltd", "DECCAN SHIPPING & LOGISTICS SDN BHD", "Queentainer Korea", "SAR Global PTE Ltd"];
+const TANK_OWNERS = ["CS Leasing Pte. Ltd", "DECCAN SHIPPING & LOGISTICS SDN BHD", "Queentainer Korea", "SAR Global PTE Ltd", "SAR Logisolutions USA INC"];
 const NO_OWNER = "(Owner not set)";
 const ownerKey = (v) => (v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const OWNER_BY_KEY = new Map(TANK_OWNERS.map((o) => [ownerKey(o), o]));
@@ -3125,9 +3125,12 @@ const tankOwner = (t) => { const v = (t.owner || t.lessor || "").trim(); return 
 // Rows = every On Hire party in SARFD (mr.data.owners, most tanks first), even with no tanks in inventory now (user, 10 Dec 2026)
 const hasOwner = (t) => tankOwner(t) !== NO_OWNER;
 const ownerName = (v) => OWNER_BY_KEY.get(ownerKey(v)) || v;
+// Owners always listed besides SARFD's, even with no tanks (user, 10 Dec 2026: SAR Logisolutions USA INC is not an
+// On Hire party in SARFD; its tanks show here only once SARFD has it on an On Hire)
+const EXTRA_OWNERS = ["SAR Logisolutions USA INC"];
 function mrOwnerGroups(tanks) {
   const sarfd = (mr.data?.owners || []).map(ownerName);
-  const by = new Map(sarfd.map((o) => [o, []]));
+  const by = new Map([...sarfd, ...EXTRA_OWNERS.filter((o) => !sarfd.some((x) => ownerKey(x) === ownerKey(o)))].map((o) => [o, []]));
   for (const t of tanks.filter(hasOwner)) { const o = tankOwner(t); if (!by.has(o)) by.set(o, []); by.get(o).push(t); }
   return [...by].sort((a, b) => b[1].length - a[1].length);   // owners with tanks now first; the rest keep SARFD's order
 }
