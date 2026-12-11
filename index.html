@@ -40,6 +40,7 @@
          font-size: 12.5px; font-weight: 600; letter-spacing: .3px; text-transform: uppercase; color: #9AB0D4; }
   .view-as-bar { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px;
                  max-width: calc(100% - 32px); padding: 10px 12px 10px 16px; border-radius: 999px; background: #9A6203; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / .25); }
+  .view-as-bar[hidden] { display: none; }   /* the display: flex above would otherwise beat the hidden attribute */
   .view-as-bar button { flex: none; padding: 5px 12px; border: 0; border-radius: 999px; background: #fff; color: #9A6203; font: inherit; font-weight: 700; cursor: pointer; }
   .side h4 { margin: 10px 18px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #7C90B4; }
   .side nav { padding: 0 10px; }
@@ -2592,7 +2593,7 @@ function renderPivot() {
   const weekly = state.view === "weekly";
   $("detailSub").textContent = `Sum of amount by charge basket and charge${weekly ? " per ISO week (Monday to Sunday; weeks at the month edges show only that month's days)" : ""}. Click a charge name for its Shipper, Party, POL and POD breakdown; click any number for the invoices.`;
   $("detailSearch").placeholder = "Search charges…";
-  $("detailCount").textContent = `${root.children.size} of ${allCharges().length} charges · ${lines.length.toLocaleString("en-IN")} lines`;
+  $("detailCount").textContent = `${root.children.size} of ${chargeBaskets().reduce((n, [, cs]) => n + cs.length, 0)} charges · ${lines.length.toLocaleString("en-IN")} lines`;
   $("detailMore").classList.add("hidden");
 
   // columns
