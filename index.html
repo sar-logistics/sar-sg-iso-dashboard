@@ -403,6 +403,7 @@
   @media (max-width: 640px) { .kpis.cl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .cl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 12px; }
   .cl-filters .f select { min-width: 180px; max-width: 280px; }
+  .cl-filters #clClass, .cl-filters #clPg { min-width: 130px; }
   .cl-rate th, .cl-rate td { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; padding-left: 10px; padding-right: 10px; }
   /* fixed column widths so the whole table fits the card; long product / depot names wrap (user, 11 Dec 2026) */
   .cl-rate { table-layout: fixed; min-width: 900px; }
@@ -1232,7 +1233,7 @@ function crmBase(){
     </section>
   </div>
   <div id="mrClean" class="hidden">   <!-- Cleaning Costs: from the "Cleaning Cost Demo" Google Sheet, not SARFD (user, 9 Dec 2026) -->
-    <!-- Rate card (user, 11 Dec 2026): summary cards, Country / Depot / DG filters and one list sorted by cost -->
+    <!-- Rate card (user, 11 Dec 2026): summary cards, Country / Depot / Class / Packing Group / DG filters and one list sorted by cost -->
     <div class="kpis cl-kpis" id="clKpis"></div>
     <section class="card panel" id="mrCleanCard">
       <div class="tools" style="justify-content:space-between">
@@ -1244,6 +1245,9 @@ function crmBase(){
       <div class="cl-filters">
         <label class="f">Country <select id="clCountry" aria-label="Country"></select></label>
         <label class="f">Depot <select id="clDepot" aria-label="Depot"></select></label>
+        <label class="f">Class <select id="clClass" aria-label="Class"></select></label>
+        <label class="f">Packing Group <select id="clPg" aria-label="Packing Group"></select></label>
+        <button class="btn" id="clReset" type="button" title="Clear the Country, Depot, Class and Packing Group filters">Reset</button>
         <div class="seg" id="clType" role="group" aria-label="Type"><button data-t="" aria-pressed="true">All</button><button data-t="dg" aria-pressed="false">DG</button><button data-t="non" aria-pressed="false">Non-DG</button></div>
       </div>
       <div class="alert hidden" id="clErr" role="alert"></div>
@@ -4454,8 +4458,8 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 // ============================================================ Cleaning Costs (M&R Operations)
 // Rows from the "Cleaning Cost Demo" Google Sheet 1WcshgXqvgj8GPBdTGj9dmcYPZYcAoKChSr6HRiyW2Nw (loaded into MongoDB
 // cleaningRates by sarfd_sync.py), not from SARFD (user, 9 Dec 2026). Shown as a rate card (user, 11 Dec 2026): summary cards,
-// Country / Depot / DG filters and one sortable list of product × depot rates, cheapest first; CAS No., UN, Class and Packing Group in their own columns.
-const cl = { data: null, q: "", country: "", depot: "", type: "", sort: { key: "cost", dir: 1 }, limit: 300 };
+// Country / Depot / Class / Packing Group / DG filters (with Reset) and one sortable list of product × depot rates, cheapest first; CAS No., UN, Class and Packing Group in their own columns.
+const cl = { data: null, q: "", country: "", depot: "", cls: "", pg: "", type: "", sort: { key: "cost", dir: 1 }, limit: 300 };
 async function loadClean() {
   $("clErr").classList.add("hidden");
   try {
@@ -4469,6 +4473,9 @@ async function loadClean() {
 $("clQ").oninput = (e) => { cl.q = e.target.value; cl.limit = 300; renderClean(); };
 $("clCountry").onchange = (e) => { cl.country = e.target.value; cl.depot = ""; cl.limit = 300; renderClean(); };   // a new country starts on All depots
 $("clDepot").onchange = (e) => { cl.depot = e.target.value; cl.limit = 300; renderClean(); };
+$("clClass").onchange = (e) => { cl.cls = e.target.value; cl.limit = 300; renderClean(); };
+$("clPg").onchange = (e) => { cl.pg = e.target.value; cl.limit = 300; renderClean(); };
+$("clReset").onclick = () => { Object.assign(cl, { country: "", depot: "", cls: "", pg: "", limit: 300 }); renderClean(); };
 const clDepotKey = (r) => r.country + "\u0001" + r.loc + "\u0001" + r.depot;
 $("clType").onclick = (e) => { const b = e.target.closest("button"); if (b) { cl.type = b.dataset.t; cl.limit = 300; renderClean(); } };
 const CL_NO = { country: "(No country)", loc: "(No location)", depot: "(No depot)" };
@@ -4504,6 +4511,7 @@ const CL_SORT = {
 function cleanRows(all) {
   const q = cl.q.trim().toLowerCase();
   const rows = all.filter((r) => (!cl.country || r.country === cl.country) && (!cl.depot || clDepotKey(r) === cl.depot)
+    && (!cl.cls || r.cls.toUpperCase() === cl.cls) && (!cl.pg || r.pg.toUpperCase() === cl.pg)
     && (!cl.type || (cl.type === "dg" ? clIsDg(r.cat) : !clIsDg(r.cat) && !!r.cat))
     && (!q || [r.product, r.depot, r.loc, r.country, r.cat, r.cas, r.un].some((v) => v.toLowerCase().includes(q))));
   const { key, dir } = cl.sort, cmp = CL_SORT[key];
@@ -4528,6 +4536,12 @@ function renderClean() {
   if (cl.depot && !dep.has(cl.depot)) cl.depot = "";
   const nameCount = new Map(); for (const r of dep.values()) nameCount.set(r.depot, (nameCount.get(r.depot) || 0) + 1);
   const depLabel = (r) => (r.show.depot || CL_NO.depot) + (nameCount.get(r.depot) > 1 ? ` (${[r.show.loc, cl.country ? "" : r.show.country].filter(Boolean).join(", ")})` : "");
+  // Class / Packing Group: every value in the sheet (I, II, III in that order)
+  const ROMAN = { I: 1, II: 2, III: 3 };
+  const opt = (sel, allLabel, vals, cur) => { $(sel).innerHTML = `<option value="">${allLabel}</option>` + vals.map((v) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(v)}</option>`).join(""); };
+  opt("clClass", "All classes", [...new Set(all.map((r) => r.cls.toUpperCase()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), cl.cls);
+  opt("clPg", "All groups", [...new Set(all.map((r) => r.pg.toUpperCase()).filter(Boolean))].sort((a, b) => (ROMAN[a] || 9) - (ROMAN[b] || 9) || a.localeCompare(b)), cl.pg);
+  $("clReset").disabled = !(cl.country || cl.depot || cl.cls || cl.pg);
   $("clDepot").innerHTML = `<option value="">All depots</option>` + [...dep].map(([k, r]) => [k, depLabel(r)]).sort((a, b) => a[1].localeCompare(b[1]))
     .map(([k, l]) => `<option value="${esc(k)}"${cl.depot === k ? " selected" : ""}>${esc(l)}</option>`).join("");
   for (const b of $("clType").children) b.setAttribute("aria-pressed", b.dataset.t === cl.type);
