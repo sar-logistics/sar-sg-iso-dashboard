@@ -727,8 +727,6 @@
   /* M&R users: only M&R Operations and its sub-items */
   body.mr-only #sideNav > a:not([data-page="mr"]), body.mr-only #perfSub { display: none !important; }
   body.finance-only #insSub, body.mr-only #insSub { display: none !important; }
-  body.billing-only #sideNav > a:not([data-page="sales"]):not(#crmLink), body.billing-only #perfSub a:not([data-detail="billing"]),
-  body.billing-only #insSub, body.billing-only #mrNavSub { display: none !important; }
   #tuTable tr.tu-sec td { font-weight: 700; color: var(--ink); border-top: 2px solid var(--line); }
   .mr-depot tr.dpc td { font-weight: 700; background: #F0F4FF; }
   .mr-pivot tr.pgt td, .mr-depot tr.pgt td { background: var(--grand); font-weight: 700; font-family: "JetBrains Mono", monospace; border-bottom: 2px solid #C7DAF3; }
@@ -1427,7 +1425,7 @@ function crmBase(){
       <label class="modal-field"><span>Full Name <span class="required-star">*</span></span><input type="text" id="umName" placeholder="e.g. Rahul Sharma" maxlength="100" required></label>
       <label class="modal-field"><span>Email <span class="required-star">*</span></span><input type="email" id="umEmail" placeholder="rahul@sarlogisolutions.com" required></label>
       <label class="modal-field"><span>Role <span class="required-star">*</span></span>
-        <select id="umRole" required><option value="">Select a role</option><option value="admin">Admin</option><option value="finance">Finance (Finance report only)</option><option value="mr">M&amp;R Operations (M&amp;R report only)</option><option value="billing">Billing (D&amp;D, Lease Rent and Tank Rent in Billing Details only)</option><option value="viewer">Viewer</option></select></label>
+        <select id="umRole" required><option value="">Select a role</option><option value="admin">Admin</option><option value="finance">Finance (Finance report only)</option><option value="mr">M&amp;R Operations (M&amp;R report only)</option><option value="billing">Billing (Viewer; Billing Details shows D&amp;D, Lease Rent and Tank Rent only)</option><option value="viewer">Viewer</option></select></label>
       <label class="modal-field" id="umStatusWrap"><span>Status</span>
         <select id="umStatus"><option value="active">Active</option><option value="disabled">Disabled (can't sign in)</option></select></label>
       <div class="modal-error hidden" id="umError"></div>
@@ -1902,10 +1900,13 @@ const ONLY_PAGE = { finance: "fin", mr: "mr" };
 const onlyPage = () => ONLY_PAGE[state.me?.role];
 const isFinanceOnly = () => !!onlyPage();   // any single-report user: no Performance data
 const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", billing: "Billing", viewer: "Viewer" };
-// Billing users (Admin Panel → Billing) see only Performance → Billing Details, with the Detention & Demurrage, Lease Rent and
-// Tank Rent baskets (the server sends no other lines) and the Total Revenue, Lease Revenue and Tank Rent cards (user, 11 Dec 2026)
-const isBillingOnly = () => state.me?.role === "billing";
+// Billing users (Admin Panel → Billing) see every report like a viewer, but Billing Details (table, charts, invoice pop-ups,
+// Charges filter) shows only the Detention & Demurrage, Lease Rent and Tank Rent baskets, with the Total Revenue,
+// Lease Revenue and Tank Rent cards (user, 11 Dec 2026)
+const BILLING_BASKETS = [/detention\s*&\s*demurrage/i, /lease\s*rent/i, /tank\s*rent/i];
 const BILLING_KPIS = ["Lease Revenue", "Tank Rent"];
+const billingLimited = () => state.me?.role === "billing" && state.detail === "billing";
+const billingOk = (l) => !billingLimited() || BILLING_BASKETS.some((re) => re.test(l.basket || ""));
 // The page is kept in memory, so the address bar keeps the page's own path with no #sales / #admin / ?…
 // (the path, not "/": opened through the Hub that is /dashboards/<slug>/, and "/" would be the Hub's home).
 let currentPage = "sales";   // after sign-in Performance (Billing Details) opens first
@@ -1915,7 +1916,6 @@ function route(next) {
   let page = PAGES[currentPage] ? currentPage : "sales";
   if ((page === "admin" || page === "usage" || page === "log") && !isAdmin()) page = "sales";
   if (onlyPage()) page = currentPage = onlyPage();
-  if (isBillingOnly()) { page = currentPage = "sales"; state.detail = "billing"; }
   for (const a of document.querySelectorAll(".side nav a:not(.sub)")) {
     if (a.dataset.pages ? a.dataset.pages.split(",").includes(page) : a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
@@ -2024,7 +2024,6 @@ function showUser(me) {
   $("adminNav").classList.toggle("hidden", me.role !== "admin");
   document.body.classList.toggle("finance-only", me.role === "finance");
   document.body.classList.toggle("mr-only", me.role === "mr");
-  document.body.classList.toggle("billing-only", me.role === "billing");
   if (me.role === "mr") { mrOpen = true; perfOpen = false; }   // its sub-items shown
   const name = me.name || me.email;
   $("who").textContent = `${name} · ${ROLE_LABEL[me.role] || me.role}`;
@@ -2138,7 +2137,7 @@ function renderFilters() {
 
 // ============================================================ render
 // The Charges filter applies to the whole Performance page (KPIs, charts, all three tables).
-const inPeriodAll = () => state.lines.filter((l) => l.date >= state.from && l.date <= state.to);
+const inPeriodAll = () => state.lines.filter((l) => l.date >= state.from && l.date <= state.to && billingOk(l));
 const inPeriod = () => inPeriodAll().filter((l) => state.charges.has(l.charge));
 const allChargesOn = () => allCharges().every((c) => state.charges.has(c));
 const g = () => granularity(state.view, state.from, state.to);
@@ -2157,7 +2156,7 @@ function render() {
   // cards (user, 2 Dec 2026): Detention & Demurrage, Tank Rent and Maintenance & Repair are baskets of the charge mapping sheet
   // (replacing the Detention / EXIM / M&R category cards); Lease Revenue stays the Lease category
   const bsum = (re) => lines.reduce((a, l) => a + (re.test(l.basket || "") ? l.amount : 0), 0);
-  const cards = [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !isBillingOnly() || BILLING_KPIS.includes(label)).map(([label, sel]) => [label, sel])];
+  const cards = [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !billingLimited() || BILLING_KPIS.includes(label)).map(([label, sel]) => [label, sel])];
   $("kpis").innerHTML = cards.map(([label, sel]) => {
     const cat = sel?.cat, v = !sel ? kAll.total : cat ? k.byCat[cat] : bsum(sel.re);
     return `<button class="kpi" data-cat="${esc(cat || "")}" data-basket="${esc(sel?.basket || "")}" data-label="${esc(label)}" title="${esc(money(v))}" style="border-top-color:${sel ? sel.color : "#1E3A8A"}">
@@ -2631,7 +2630,7 @@ function renderPivot() {
       if (state.detailQ) return null;
       const d = new Date(monthCols[0].m + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1);
       const pm = d.toISOString().slice(0, 7);
-      const ls = state.lines.filter((l) => l.date.startsWith(pm) && (nOther || state.charges.has(l.charge)));
+      const ls = state.lines.filter((l) => l.date.startsWith(pm) && billingOk(l) && (nOther || state.charges.has(l.charge)));
       return ls.length ? ls.reduce((s, l) => s + l.amount, 0) : null;
     })();
     const pct = (cur, prev) => {
@@ -2687,7 +2686,8 @@ const chargeBasketsOpen = new Set();
 function chargeBaskets() {
   const m = new Map();
   for (const c of allCharges()) {
-    const b = state.lines.find((l) => l.charge === c)?.basket || "(Not mapped)";
+    const ln = state.lines.find((l) => l.charge === c), b = ln?.basket || "(Not mapped)";
+    if (ln && !billingOk(ln)) continue;   // Billing users: only their baskets' charges
     if (!m.has(b)) m.set(b, []); m.get(b).push(c);
   }
   const ord = (x) => (/^\d+/.test(x) ? +x.match(/^\d+/)[0] : 99);
@@ -2875,7 +2875,7 @@ const DRILL_COLS = [(l) => l.date, (l) => l.invoiceNo, (l) => l.docType, (l) => 
   (l) => catLabel(catOf(l)), (l) => l.blNo, (l) => l.amount];
 function drillRows() {
   const f = state.drill, q = state.drillQ.toLowerCase();
-  const base = state.lines.filter((l) => matches(l, f) && (f.notCharges || f.allCharges || f.charge !== undefined || state.charges.has(l.charge)));
+  const base = state.lines.filter((l) => matches(l, f) && billingOk(l) && (f.notCharges || f.allCharges || f.charge !== undefined || state.charges.has(l.charge)));
   const searched = q ? base.filter((l) => [l.invoiceNo, l.agent, l.lane || "", l.tradeLane || "", l.countryLane || "", l.charge, l.blNo, l.jobNo].some((v) => v.toLowerCase().includes(q))) : base;
   return colFilterApply("mTable", searched, DRILL_COLS);
 }
