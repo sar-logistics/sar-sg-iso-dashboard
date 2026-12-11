@@ -1912,8 +1912,8 @@ const onlyPage = () => ONLY_PAGE[state.me?.role];
 const isFinanceOnly = () => !!onlyPage();   // any single-report user: no Performance data
 const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", billing: "Billing", viewer: "Viewer" };
 // Billing users (Admin Panel → Billing) see every report like a viewer, but Billing Details (table, charts, invoice pop-ups,
-// Charges filter) shows only the Detention & Demurrage, Lease Rent and Tank Rent baskets, with the Total Revenue,
-// Lease Revenue and Tank Rent cards (user, 11 Dec 2026)
+// Charges filter) shows only the Detention & Demurrage, Lease Rent and Tank Rent baskets, with the Total Revenue (the actual
+// total, every charge), Lease Revenue and Tank Rent cards (user, 11 Dec 2026)
 const BILLING_BASKETS = [/detention\s*&\s*demurrage/i, /lease\s*rent/i, /tank\s*rent/i];
 const BILLING_KPIS = ["Lease Revenue", "Tank Rent"];
 const billingLimited = () => viewRole() === "billing" && state.detail === "billing";
@@ -2161,7 +2161,8 @@ function renderFilters() {
 
 // ============================================================ render
 // The Charges filter applies to the whole Performance page (KPIs, charts, all three tables).
-const inPeriodAll = () => state.lines.filter((l) => l.date >= state.from && l.date <= state.to && billingOk(l));
+const inPeriodRaw = () => state.lines.filter((l) => l.date >= state.from && l.date <= state.to);   // every line, even for Billing users
+const inPeriodAll = () => inPeriodRaw().filter(billingOk);
 const inPeriod = () => inPeriodAll().filter((l) => state.charges.has(l.charge));
 const allChargesOn = () => allCharges().every((c) => state.charges.has(c));
 const g = () => granularity(state.view, state.from, state.to);
@@ -2175,7 +2176,7 @@ function render() {
   if (blank) { $("chartView").classList.add("hidden"); $("tableView").classList.add("hidden"); return; }
   renderFilters();
   renderChargeFilter();
-  const lines = inPeriod(), k = kpis(lines), kAll = kpis(inPeriodAll());   // Total Revenue card always covers every charge
+  const lines = inPeriod(), k = kpis(lines), kAll = kpis(inPeriodRaw());   // Total Revenue card always covers every charge (Billing users too: the actual total)
 
   // cards (user, 2 Dec 2026): Detention & Demurrage, Tank Rent and Maintenance & Repair are baskets of the charge mapping sheet
   // (replacing the Detention / EXIM / M&R category cards); Lease Revenue stays the Lease category
@@ -2240,7 +2241,7 @@ $("kpis").onclick = (e) => {
   const b = e.target.closest(".kpi"); if (!b) return;
   const c = b.dataset.cat || undefined, bk = b.dataset.basket || undefined;
   if (bk) { const sel = KPI_CARDS.find(([, s]) => s.basket === bk)[1]; return openDrill({ title: b.dataset.label, basketRe: sel.re }); }
-  openDrill(c ? { title: b.dataset.label || catLabel(c), category: c } : { title: "Total Revenue — all charges", allCharges: true });
+  openDrill(c ? { title: b.dataset.label || catLabel(c), category: c } : { title: "Total Revenue — all charges", allCharges: true, unrestricted: true });
 };
 
 Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
@@ -2899,7 +2900,7 @@ const DRILL_COLS = [(l) => l.date, (l) => l.invoiceNo, (l) => l.docType, (l) => 
   (l) => catLabel(catOf(l)), (l) => l.blNo, (l) => l.amount];
 function drillRows() {
   const f = state.drill, q = state.drillQ.toLowerCase();
-  const base = state.lines.filter((l) => matches(l, f) && billingOk(l) && (f.notCharges || f.allCharges || f.charge !== undefined || state.charges.has(l.charge)));
+  const base = state.lines.filter((l) => matches(l, f) && (f.unrestricted || billingOk(l)) && (f.notCharges || f.allCharges || f.charge !== undefined || state.charges.has(l.charge)));
   const searched = q ? base.filter((l) => [l.invoiceNo, l.agent, l.lane || "", l.tradeLane || "", l.countryLane || "", l.charge, l.blNo, l.jobNo].some((v) => v.toLowerCase().includes(q))) : base;
   return colFilterApply("mTable", searched, DRILL_COLS);
 }
