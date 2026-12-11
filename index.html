@@ -38,6 +38,9 @@
   .logo img { display: block; width: 52px; height: auto; }
   .who { padding: 0 18px 10px; margin-bottom: 0; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid rgb(255 255 255 / .08);
          font-size: 12.5px; font-weight: 600; letter-spacing: .3px; text-transform: uppercase; color: #9AB0D4; }
+  .view-as-bar { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px;
+                 max-width: calc(100% - 32px); padding: 10px 12px 10px 16px; border-radius: 999px; background: #9A6203; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / .25); }
+  .view-as-bar button { flex: none; padding: 5px 12px; border: 0; border-radius: 999px; background: #fff; color: #9A6203; font: inherit; font-weight: 700; cursor: pointer; }
   .side h4 { margin: 10px 18px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #7C90B4; }
   .side nav { padding: 0 10px; }
   .side nav a { position: relative; display: flex; align-items: center; gap: 9px; margin-bottom: 1px; padding: 7px 10px; border-radius: 8px; line-height: 1.25;
@@ -837,6 +840,10 @@ function crmBase(){
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 12h7M9 16h7M9 20h4"/></svg>
       Dashboard Log
     </a>
+    <a href="/" id="viewAsLink" title="See the dashboard as a Billing user sees it (e.g. Priyanka Hore)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      View as Billing User
+    </a>
   </nav>
   </div>
   <div class="bottom">
@@ -1138,6 +1145,7 @@ function crmBase(){
   </div>
 </section>
 
+<div class="view-as-bar" id="viewAsBar" role="status" hidden><span>Previewing as a <b>Billing</b> user: Billing Details shows only D&amp;D, Lease Rent and Tank Rent</span><button type="button" id="viewAsExit">Exit preview</button></div>
 <main id="app" class="hidden">
   <div class="alert hidden" id="dataError" role="alert"></div>
   <div class="perf-blank hidden" id="perfBlank">Pick <b>Billing Details</b>, <b>Agent Detail</b> or <b>Trade Lane Detail</b> under Performance in the menu.</div>
@@ -1858,6 +1866,7 @@ function getToken() { return idToken && tokenValid(idToken) ? idToken : null; }
 
 function showLogin(message) {
   currentPage = "sales";
+  state.viewAs = null; $("viewAsBar").hidden = true;
   state.currency = "USD";
   idToken = null;
   for (const id of ["app", "side", "topbar", "backdrop"]) $(id).classList.add("hidden");
@@ -1893,7 +1902,9 @@ $("signOut").onclick = () => { try { google.accounts.id.disableAutoSelect(); } c
 
 // ============================================================ sidebar + pages
 const PAGES = { sales: "Performance", mr: "M&R Operations", inv: "Current Tank Inventory Status", tu: "Tank Utilisation", dep: "Tank Deployment", fin: "Finance", quo: "Quotation", usage: "Usage Analytics", admin: "Admin Panel", log: "Dashboard Log" };
-const isAdmin = () => state.me?.role === "admin";
+// Admins can preview the dashboard as a Billing user (Admin → View as Billing User); state.viewAs overrides the role in the page only
+const viewRole = () => state.viewAs || state.me?.role;
+const isAdmin = () => viewRole() === "admin";
 // Finance users (Admin Panel → Finance) see only the Finance report; the server refuses them every other data set too.
 // M&R users (Admin Panel → M&R Operations) likewise see only M&R Operations.
 const ONLY_PAGE = { finance: "fin", mr: "mr" };
@@ -1905,7 +1916,7 @@ const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", b
 // Lease Revenue and Tank Rent cards (user, 11 Dec 2026)
 const BILLING_BASKETS = [/detention\s*&\s*demurrage/i, /lease\s*rent/i, /tank\s*rent/i];
 const BILLING_KPIS = ["Lease Revenue", "Tank Rent"];
-const billingLimited = () => state.me?.role === "billing" && state.detail === "billing";
+const billingLimited = () => viewRole() === "billing" && state.detail === "billing";
 const billingOk = (l) => !billingLimited() || BILLING_BASKETS.some((re) => re.test(l.basket || ""));
 // The page is kept in memory, so the address bar keeps the page's own path with no #sales / #admin / ?…
 // (the path, not "/": opened through the Hub that is /dashboards/<slug>/, and "/" would be the Hub's home).
@@ -2019,7 +2030,7 @@ function markPerfSub(page = currentPage) {
 }
 
 function showUser(me) {
-  state.me = me;
+  state.me = me; state.viewAs = null; $("viewAsBar").hidden = true;
   $("adminHead").classList.toggle("hidden", me.role !== "admin");
   $("adminNav").classList.toggle("hidden", me.role !== "admin");
   document.body.classList.toggle("finance-only", me.role === "finance");
@@ -2033,6 +2044,19 @@ function showUser(me) {
   const crmEmail = String(me.email || "").trim().toLowerCase();
   $("crmLink").href = crmBase() + "/login?sso=1" + (crmEmail ? `&email=${encodeURIComponent(crmEmail)}` : "");
 }
+function setViewAs(r) {
+  state.viewAs = r;
+  const admin = state.me?.role === "admin" && !r;
+  $("adminHead").classList.toggle("hidden", !admin); $("adminNav").classList.toggle("hidden", !admin);
+  $("viewAsBar").hidden = !r;
+  const name = state.me.name || state.me.email;
+  $("who").textContent = `${name} · ${ROLE_LABEL[viewRole()] || viewRole()}${r ? " (preview)" : ""}`;
+  if (r) Object.assign(state, { detail: "billing", mode: "table", detailQ: "" }), $("detailSearch").value = "", perfOpen = true;
+  route(r ? "sales" : currentPage);
+  if (currentPage === "sales" && state.lines.length) render();
+}
+$("viewAsLink").onclick = (e) => { e.preventDefault(); setViewAs("billing"); closeMenu(); };
+$("viewAsExit").onclick = () => setViewAs(null);
 function showSynced() {
   const when = state.lastSync
     ? new Date(state.lastSync).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
