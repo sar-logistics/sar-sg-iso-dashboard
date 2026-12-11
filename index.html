@@ -840,10 +840,6 @@ function crmBase(){
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 12h7M9 16h7M9 20h4"/></svg>
       Dashboard Log
     </a>
-    <a href="/" id="viewAsLink" title="See the dashboard as a Billing user sees it (e.g. Priyanka Hore)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-      View as Billing User
-    </a>
   </nav>
   </div>
   <div class="bottom">
@@ -1145,7 +1141,7 @@ function crmBase(){
   </div>
 </section>
 
-<div class="view-as-bar" id="viewAsBar" role="status" hidden><span>Previewing as a <b>Billing</b> user: Billing Details shows only D&amp;D, Lease Rent and Tank Rent</span><button type="button" id="viewAsExit">Exit preview</button></div>
+<div class="view-as-bar" id="viewAsBar" role="status" hidden><span id="viewAsText"></span><button type="button" id="viewAsExit">Exit preview</button></div>
 <main id="app" class="hidden">
   <div class="alert hidden" id="dataError" role="alert"></div>
   <div class="perf-blank hidden" id="perfBlank">Pick <b>Billing Details</b>, <b>Agent Detail</b> or <b>Trade Lane Detail</b> under Performance in the menu.</div>
@@ -1902,13 +1898,14 @@ $("signOut").onclick = () => { try { google.accounts.id.disableAutoSelect(); } c
 
 // ============================================================ sidebar + pages
 const PAGES = { sales: "Performance", mr: "M&R Operations", inv: "Current Tank Inventory Status", tu: "Tank Utilisation", dep: "Tank Deployment", fin: "Finance", quo: "Quotation", usage: "Usage Analytics", admin: "Admin Panel", log: "Dashboard Log" };
-// Admins can preview the dashboard as a Billing user (Admin → View as Billing User); state.viewAs overrides the role in the page only
-const viewRole = () => state.viewAs || state.me?.role;
+// Admins can preview the dashboard as another user (Admin Panel → a user's "View as" button); state.viewAs = { role, name }
+// overrides the role in the page only: the admin's own access (and the data the server sends) is unchanged
+const viewRole = () => state.viewAs?.role || state.me?.role;
 const isAdmin = () => viewRole() === "admin";
 // Finance users (Admin Panel → Finance) see only the Finance report; the server refuses them every other data set too.
 // M&R users (Admin Panel → M&R Operations) likewise see only M&R Operations.
 const ONLY_PAGE = { finance: "fin", mr: "mr" };
-const onlyPage = () => ONLY_PAGE[state.me?.role];
+const onlyPage = () => ONLY_PAGE[viewRole()];
 const isFinanceOnly = () => !!onlyPage();   // any single-report user: no Performance data
 const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", billing: "Billing", viewer: "Viewer" };
 // Billing users (Admin Panel → Billing) see every report like a viewer, but Billing Details (table, charts, invoice pop-ups,
@@ -2044,18 +2041,22 @@ function showUser(me) {
   const crmEmail = String(me.email || "").trim().toLowerCase();
   $("crmLink").href = crmBase() + "/login?sso=1" + (crmEmail ? `&email=${encodeURIComponent(crmEmail)}` : "");
 }
-function setViewAs(r) {
-  state.viewAs = r;
-  const admin = state.me?.role === "admin" && !r;
+function setViewAs(u) {
+  state.viewAs = u ? { role: u.role, name: u.name || u.email } : null;
+  const r = viewRole(), admin = r === "admin";
   $("adminHead").classList.toggle("hidden", !admin); $("adminNav").classList.toggle("hidden", !admin);
-  $("viewAsBar").hidden = !r;
+  document.body.classList.toggle("finance-only", r === "finance");
+  document.body.classList.toggle("mr-only", r === "mr");
+  $("viewAsBar").hidden = !u;
+  if (u) $("viewAsText").innerHTML = `Viewing as <b>${esc(state.viewAs.name)}</b> (${esc(ROLE_LABEL[r] || r)})`;
   const name = state.me.name || state.me.email;
-  $("who").textContent = `${name} · ${ROLE_LABEL[viewRole()] || viewRole()}${r ? " (preview)" : ""}`;
-  if (r) Object.assign(state, { detail: "billing", mode: "table", detailQ: "" }), $("detailSearch").value = "", perfOpen = true;
-  route(r ? "sales" : currentPage);
+  $("who").textContent = u ? `${state.viewAs.name} · ${ROLE_LABEL[r] || r} (preview)` : `${name} · ${ROLE_LABEL[r] || r}`;
+  if (u) { Object.assign(state, { detail: "billing", mode: "table", detailQ: "" }); $("detailSearch").value = ""; perfOpen = r !== "mr"; mrOpen = r === "mr"; insOpen = false; }
+  route(u ? "sales" : "admin");   // a preview opens on Performance (or the user's only report); Exit goes back to the Admin Panel
+  if (u && r === "mr") openMrSection("mrDetailsCard");
   if (currentPage === "sales" && state.lines.length) render();
+  scrollTo({ top: 0 });
 }
-$("viewAsLink").onclick = (e) => { e.preventDefault(); setViewAs("billing"); closeMenu(); };
 $("viewAsExit").onclick = () => setViewAs(null);
 function showSynced() {
   const when = state.lastSync
@@ -4576,6 +4577,7 @@ const AVATAR_COLORS = ["#2F6FB0", "#0EA6A6", "#1F9D5A", "#C99A3B", "#D6534A", "#
 const avatarColor = (s) => { let h = 0; for (const ch of s || "") h = (h * 31 + ch.charCodeAt(0)) % 997; return AVATAR_COLORS[h % AVATAR_COLORS.length]; };
 const initials = (s) => { const p = (s || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean); return ((p[0]?.[0] || "?") + (p[1]?.[0] || "")).toUpperCase(); };
 const ICON_EDIT = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M11 2l3 3-8 8-3.5.5.5-3.5z"/></svg>';
+const ICON_VIEW = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const ICON_DEL = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5h10M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4.5 4.5l.5 9a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1l.5-9"/></svg>';
 
 // ============================================================ usage analytics
@@ -4729,6 +4731,7 @@ function renderUsers() {
           <div class="user-card-pills"><span class="user-card-role role-${role}">${label}</span>${u.disabled ? '<span class="user-card-role role-off">Disabled</span>' : ""}${u.locked ? '<span class="user-card-role role-off">Set in Vercel</span>' : ""}</div>
         </div>
         <div class="user-card-actions">
+          ${role !== "admin" ? `<button type="button" class="user-card-icon-btn" data-act="view" title="View the dashboard as ${esc(who)} sees it">${ICON_VIEW}</button>` : ""}
           <button type="button" class="user-card-icon-btn" data-act="edit" title="Edit"${u.locked ? " disabled" : ""}>${ICON_EDIT}</button>
           <button type="button" class="user-card-icon-btn danger" data-act="delete" title="${self ? "You can't remove yourself" : "Delete"}"${fixed ? " disabled" : ""}>${ICON_DEL}</button>
         </div>
@@ -4747,6 +4750,7 @@ $("adminGroups").onclick = async (e) => {
   const b = e.target.closest("button[data-act]"); if (!b || b.disabled) return;
   const email = b.closest(".user-card").dataset.email, u = state.users.find((x) => x.email === email);
   if (b.dataset.act === "edit") return openUserModal(u);
+  if (b.dataset.act === "view") return setViewAs(u);
   if (!confirm(`Remove ${u.name ? `${u.name} (${email})` : email} from the dashboard? They will no longer be able to sign in.`)) return;
   try { state.users = await api("/api/mongo", { action: "deleteUser", email }); usersNote(`${email} was removed.`, ""); renderUsers(); }
   catch (err) { if (err.message !== "signed out" && err.message !== "no access") usersNote("", err.message); }
