@@ -7,7 +7,7 @@
 //   POST /api/mongo  { dataset: "invTrend" } -> Current Tank Inventory per day (counts by country and column)  (signed in)
 //   POST /api/mongo  { dataset: "invTrendDay", date: "YYYY-MM-DD" } -> that day's tanks per depot and column  (signed in)
 //   POST /api/mongo  { dataset: "finance" } -> open receivable / payable invoices with due dates (signed in)
-//   Role "finance" may only ask for me, finance and financeRemarks; role "mr" only me and mr; everything else is refused (403 report_only).
+//   Role "finance" may only ask for me, finance and financeRemarks; role "mr" only me, mr, cleaning, sales and blMoves (Billing Details); everything else is refused (403 report_only).
 //   POST /api/mongo  { dataset: "financeRemarks" } -> remarks per party (signed in)
 //   POST /api/mongo  { action: "saveFinanceRemark", side: "ar"|"ap", party, remark?, onAccount? } -> remarks  (admins;
 //                    onAccount: number = amount received / paid on account, null = clear and use SARFD's figure)
@@ -51,7 +51,7 @@ export class HttpError extends Error {
 // ---------------------------------------------------------------- sign-in
 
 // Roles limited to one report: they may only ask for these data sets (plus "me").
-const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr", "cleaning"] };
+const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr", "cleaning", "sales", "blMoves"] };   // M&R users also see Billing Details (Maintenance & Repair only, in the page)
 // Role "billing": a viewer whose Billing Details shows only Detention & Demurrage, Lease Rent and Tank Rent (index.html; user, 11 Dec 2026)
 const normRole = (r) => (r === "admin" || r === "billing" || SINGLE_REPORT[r] ? r : "viewer");
 const list = (v) => (v || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);

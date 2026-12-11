@@ -728,7 +728,7 @@
   /* Finance users: only the Finance report in the menu */
   body.finance-only #sideNav > a:not([data-page="fin"]), body.finance-only #perfSub, body.finance-only #mrNavSub { display: none !important; }
   /* M&R users: only M&R Operations and its sub-items */
-  body.mr-only #sideNav > a:not([data-page="mr"]), body.mr-only #perfSub { display: none !important; }
+  body.mr-only #sideNav > a:not([data-page="mr"]):not([data-page="sales"]), body.mr-only #perfSub a:not([data-detail="billing"]) { display: none !important; }
   body.finance-only #insSub, body.mr-only #insSub { display: none !important; }
   #tuTable tr.tu-sec td { font-weight: 700; color: var(--ink); border-top: 2px solid var(--line); }
   .mr-depot tr.dpc td { font-weight: 700; background: #F0F4FF; }
@@ -1905,16 +1905,23 @@ const isAdmin = () => viewRole() === "admin";
 // Finance users (Admin Panel → Finance) see only the Finance report; the server refuses them every other data set too.
 // M&R users (Admin Panel → M&R Operations) likewise see only M&R Operations.
 const ONLY_PAGE = { finance: "fin", mr: "mr" };
+// M&R users may also open Performance → Billing Details (Maintenance & Repair only; user, 11 Dec 2026)
+const ALSO_PAGES = { mr: ["sales"] };
 const onlyPage = () => ONLY_PAGE[viewRole()];
-const isFinanceOnly = () => !!onlyPage();   // any single-report user: no Performance data
+const isFinanceOnly = () => viewRole() === "finance";   // Finance users: no Performance data
 const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", billing: "Billing", viewer: "Viewer" };
 // Billing users (Admin Panel → Billing) see every report like a viewer, but Billing Details (table, charts, invoice pop-ups,
 // Charges filter) shows only the Detention & Demurrage, Lease Rent and Tank Rent baskets, with the Total Revenue (the actual
 // total, every charge), Lease Revenue and Tank Rent cards (user, 11 Dec 2026)
-const BILLING_BASKETS = [/detention\s*&\s*demurrage/i, /lease\s*rent/i, /tank\s*rent/i];
-const BILLING_KPIS = ["Lease Revenue", "Tank Rent"];
-const billingLimited = () => viewRole() === "billing" && state.detail === "billing";
-const billingOk = (l) => !billingLimited() || BILLING_BASKETS.some((re) => re.test(l.basket || ""));
+// M&R Operations users likewise: Billing Details shows only the Maintenance & Repair basket, with the Total Revenue (actual
+// total) and Maintenance & Repair cards (user, 11 Dec 2026)
+const BILLING_LIMITS = {
+  billing: { baskets: [/detention\s*&\s*demurrage/i, /lease\s*rent/i, /tank\s*rent/i], kpis: ["Lease Revenue", "Tank Rent"] },
+  mr: { baskets: [/mainten?an?ce\s*&\s*repair|maintanance\s*&\s*repair/i], kpis: ["Maintenance & Repair"] },
+};
+const billingLimit = () => (state.detail === "billing" ? BILLING_LIMITS[viewRole()] : null);
+const billingLimited = () => !!billingLimit();
+const billingOk = (l) => { const b = billingLimit(); return !b || b.baskets.some((re) => re.test(l.basket || "")); };
 // The page is kept in memory, so the address bar keeps the page's own path with no #sales / #admin / ?…
 // (the path, not "/": opened through the Hub that is /dashboards/<slug>/, and "/" would be the Hub's home).
 let currentPage = "sales";   // after sign-in Performance (Billing Details) opens first
@@ -1923,7 +1930,8 @@ function route(next) {
   if (location.hash || location.search) history.replaceState(null, "", location.pathname);
   let page = PAGES[currentPage] ? currentPage : "sales";
   if ((page === "admin" || page === "usage" || page === "log") && !isAdmin()) page = "sales";
-  if (onlyPage()) page = currentPage = onlyPage();
+  if (onlyPage() && !(ALSO_PAGES[viewRole()] || []).includes(page)) page = currentPage = onlyPage();
+  if (page === "sales" && ALSO_PAGES[viewRole()]) state.detail = "billing";   // Billing Details only
   for (const a of document.querySelectorAll(".side nav a:not(.sub)")) {
     if (a.dataset.pages ? a.dataset.pages.split(",").includes(page) : a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
@@ -2032,7 +2040,7 @@ function showUser(me) {
   $("adminNav").classList.toggle("hidden", me.role !== "admin");
   document.body.classList.toggle("finance-only", me.role === "finance");
   document.body.classList.toggle("mr-only", me.role === "mr");
-  if (me.role === "mr") { mrOpen = true; perfOpen = false; }   // its sub-items shown
+  if (me.role === "mr") { mrOpen = true; perfOpen = true; currentPage = "mr"; }   // opens on M&R Operations; Billing Details under Performance
   const name = me.name || me.email;
   $("who").textContent = `${name} · ${ROLE_LABEL[me.role] || me.role}`;
   $("meName").textContent = name; $("meName").title = me.email;
@@ -2051,8 +2059,8 @@ function setViewAs(u) {
   if (u) $("viewAsText").innerHTML = `Viewing as <b>${esc(state.viewAs.name)}</b> (${esc(ROLE_LABEL[r] || r)})`;
   const name = state.me.name || state.me.email;
   $("who").textContent = u ? `${state.viewAs.name} · ${ROLE_LABEL[r] || r} (preview)` : `${name} · ${ROLE_LABEL[r] || r}`;
-  if (u) { Object.assign(state, { detail: "billing", mode: "table", detailQ: "" }); $("detailSearch").value = ""; perfOpen = r !== "mr"; mrOpen = r === "mr"; insOpen = false; }
-  route(u ? "sales" : "admin");   // a preview opens on Performance (or the user's only report); Exit goes back to the Admin Panel
+  if (u) { Object.assign(state, { detail: "billing", mode: "table", detailQ: "" }); $("detailSearch").value = ""; perfOpen = true; mrOpen = r === "mr"; insOpen = false; }
+  route(u ? (r === "mr" ? "mr" : "sales") : "admin");   // a preview opens on Performance (or the user's only report); Exit goes back to the Admin Panel
   if (u && r === "mr") openMrSection("mrDetailsCard");
   if (currentPage === "sales" && state.lines.length) render();
   scrollTo({ top: 0 });
@@ -2086,7 +2094,7 @@ async function loadData(withUser) {
     const [sales, me] = results;
     if (me && !me.ok) throw new Error(me.error);
     if (me) { showUser(me.data); route(); }
-    if (isFinanceOnly()) return;   // no Performance data for Finance / M&R users (the server refuses it)
+    if (isFinanceOnly()) return;   // no Performance data for Finance users (the server refuses it)
     if (!sales.ok) throw new Error(sales.error);
     // the Charges filter opens on every charge (the "Default" button still picks the 5 main ones); a refresh keeps
     // the selection, and "all" stays all even when new charges arrive
@@ -2182,7 +2190,7 @@ function render() {
   // cards (user, 2 Dec 2026): Detention & Demurrage, Tank Rent and Maintenance & Repair are baskets of the charge mapping sheet
   // (replacing the Detention / EXIM / M&R category cards); Lease Revenue stays the Lease category
   const bsum = (re) => lines.reduce((a, l) => a + (re.test(l.basket || "") ? l.amount : 0), 0);
-  const cards = [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !billingLimited() || BILLING_KPIS.includes(label)).map(([label, sel]) => [label, sel])];
+  const cards = [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !billingLimited() || billingLimit().kpis.includes(label)).map(([label, sel]) => [label, sel])];
   $("kpis").innerHTML = cards.map(([label, sel]) => {
     const cat = sel?.cat, v = !sel ? kAll.total : cat ? k.byCat[cat] : bsum(sel.re);
     return `<button class="kpi" data-cat="${esc(cat || "")}" data-basket="${esc(sel?.basket || "")}" data-label="${esc(label)}" title="${esc(money(v))}" style="border-top-color:${sel ? sel.color : "#1E3A8A"}">
@@ -2713,7 +2721,7 @@ function chargeBaskets() {
   const m = new Map();
   for (const c of allCharges()) {
     const ln = state.lines.find((l) => l.charge === c), b = ln?.basket || "(Not mapped)";
-    if (ln && !billingOk(ln)) continue;   // Billing users: only their baskets' charges
+    if (ln && !billingOk(ln)) continue;   // Billing / M&R users: only their baskets' charges
     if (!m.has(b)) m.set(b, []); m.get(b).push(c);
   }
   const ord = (x) => (/^\d+/.test(x) ? +x.match(/^\d+/)[0] : 99);
