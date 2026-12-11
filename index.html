@@ -406,8 +406,7 @@
   .cl-rate th, .cl-rate td { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; padding-left: 10px; padding-right: 10px; }
   /* fixed column widths so the whole table fits the card; long product / depot names wrap (user, 11 Dec 2026) */
   .cl-rate { table-layout: fixed; min-width: 900px; }
-  .cl-rate col.c-prod { width: 17%; } .cl-rate col.c-type { width: 9%; } .cl-rate col.c-cas { width: 10%; } .cl-rate col.c-un { width: 6%; }
-  .cl-rate col.c-cls { width: 6%; } .cl-rate col.c-pg { width: 8%; } .cl-rate col.c-depot { width: 17%; } .cl-rate col.c-loc { width: 12%; } .cl-rate col.c-cost { width: 15%; }
+  .cl-rate col { width: calc(100% / 9); }   /* all nine columns the same width (user, 11 Dec 2026) */
   .cl-rate td.code { font-size: 12px; color: var(--ink-soft); }
   .cl-rate td { white-space: normal; overflow-wrap: anywhere; } .cl-rate th { white-space: normal; }
   .cl-rate th button[data-sort] { all: unset; cursor: pointer; } .cl-rate th button[data-sort]:hover { color: var(--accent); }
@@ -1244,7 +1243,7 @@ function crmBase(){
       <div class="cl-filters">
         <label class="f">Country <select id="clCountry" aria-label="Country"></select></label>
         <label class="f">Depot <select id="clDepot" aria-label="Depot"></select></label>
-        <button class="btn" id="clReset" type="button" title="Clear the Country and Depot filters and the Class / Packing Group column filters">Reset</button>
+        <button class="btn" id="clReset" type="button" style="display:inline-flex;align-items:center;gap:5px" title="Clear the Country and Depot filters and the Class / Packing Group column filters"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
         <div class="seg" id="clType" role="group" aria-label="Type"><button data-t="" aria-pressed="true">All</button><button data-t="dg" aria-pressed="false">DG</button><button data-t="non" aria-pressed="false">Non-DG</button></div>
       </div>
       <div class="alert hidden" id="clErr" role="alert"></div>
@@ -4534,7 +4533,6 @@ function renderClean() {
   if (cl.depot && !dep.has(cl.depot)) cl.depot = "";
   const nameCount = new Map(); for (const r of dep.values()) nameCount.set(r.depot, (nameCount.get(r.depot) || 0) + 1);
   const depLabel = (r) => (r.show.depot || CL_NO.depot) + (nameCount.get(r.depot) > 1 ? ` (${[r.show.loc, cl.country ? "" : r.show.country].filter(Boolean).join(", ")})` : "");
-  $("clReset").disabled = !(cl.country || cl.depot || (colFilters.clTable || []).some(Boolean));
   $("clDepot").innerHTML = `<option value="">All depots</option>` + [...dep].map(([k, r]) => [k, depLabel(r)]).sort((a, b) => a[1].localeCompare(b[1]))
     .map(([k, l]) => `<option value="${esc(k)}"${cl.depot === k ? " selected" : ""}>${esc(l)}</option>`).join("");
   for (const b of $("clType").children) b.setAttribute("aria-pressed", b.dataset.t === cl.type);
