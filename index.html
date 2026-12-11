@@ -401,7 +401,8 @@
   .kpis.cl-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 14px; }
   .cl-kpis .kpi { cursor: default; } .cl-kpis .kpi:hover { transform: none; }
   @media (max-width: 640px) { .kpis.cl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .cl-filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }
+  .cl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 12px; }
+  .cl-filters .f select { min-width: 180px; }
   .cl-rate th, .cl-rate td { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; }
   .cl-rate th button { all: unset; cursor: pointer; } .cl-rate th button:hover { color: var(--accent); }
   .cl-rate th.rt, .cl-rate td.rt { text-align: right; }
@@ -1238,7 +1239,7 @@ function crmBase(){
         </div>
       </div>
       <div class="cl-filters">
-        <div class="seg" id="clCountry" role="group" aria-label="Country"></div>
+        <label class="f">Country <select id="clCountry" aria-label="Country"></select></label>
         <div class="seg" id="clType" role="group" aria-label="Type"><button data-t="" aria-pressed="true">All</button><button data-t="dg" aria-pressed="false">DG</button><button data-t="non" aria-pressed="false">Non-DG</button></div>
       </div>
       <div class="alert hidden" id="clErr" role="alert"></div>
@@ -4462,7 +4463,7 @@ async function loadClean() {
   }
 }
 $("clQ").oninput = (e) => { cl.q = e.target.value; cl.limit = 300; renderClean(); };
-$("clCountry").onclick = (e) => { const b = e.target.closest("button"); if (b) { cl.country = b.dataset.c; cl.limit = 300; renderClean(); } };
+$("clCountry").onchange = (e) => { cl.country = e.target.value; cl.limit = 300; renderClean(); };
 $("clType").onclick = (e) => { const b = e.target.closest("button"); if (b) { cl.type = b.dataset.t; cl.limit = 300; renderClean(); } };
 const CL_NO = { country: "(No country)", loc: "(No location)", depot: "(No depot)" };
 // cost as the sheet writes it: a number ($450 / USD 450 / 450) is a USD amount, "CANNOT CLEAN" is flagged, anything else shown as written;
@@ -4511,7 +4512,7 @@ function renderClean() {
   if (cl.country && !countries.includes(cl.country)) cl.country = "";
   const ctryName = new Map(all.map((r) => [r.country, r.show.country]));
   $("clCountry").innerHTML = [["", "All countries"], ...countries.map((c) => [c, ctryName.get(c)])]
-    .map(([c, l]) => `<button data-c="${esc(c)}" aria-pressed="${cl.country === c}">${esc(l)}</button>`).join("");
+    .map(([c, l]) => `<option value="${esc(c)}"${cl.country === c ? " selected" : ""}>${esc(l)}</option>`).join("");
   for (const b of $("clType").children) b.setAttribute("aria-pressed", b.dataset.t === cl.type);
 
   // summary cards for what the filters show
