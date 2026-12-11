@@ -614,7 +614,7 @@
   .user-card-email { font-size: 12.5px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "JetBrains Mono", monospace; }
   .user-card-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .user-card-role { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
-  .role-admin { background: #FDE3DE; color: #C24A2E; } .role-finance { background: #E4EBFA; color: #1E3A8A; } .role-mr { background: #E6F4F5; color: #0E7C86; } .role-viewer { background: #E1F5EA; color: #1F8A4C; } .role-off { background: var(--paper); color: var(--ink-soft); }
+  .role-admin { background: #FDE3DE; color: #C24A2E; } .role-finance { background: #E4EBFA; color: #1E3A8A; } .role-mr { background: #E6F4F5; color: #0E7C86; } .role-viewer { background: #E1F5EA; color: #1F8A4C; } .role-billing { background: #FDF1DC; color: #9A6203; } .role-off { background: var(--paper); color: var(--ink-soft); }
   .user-card-actions { display: flex; gap: 6px; flex-shrink: 0; }
   .user-card-icon-btn { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink-soft); }
   .user-card-icon-btn:hover { background: var(--paper); color: var(--ink); }
@@ -727,6 +727,8 @@
   /* M&R users: only M&R Operations and its sub-items */
   body.mr-only #sideNav > a:not([data-page="mr"]), body.mr-only #perfSub { display: none !important; }
   body.finance-only #insSub, body.mr-only #insSub { display: none !important; }
+  body.billing-only #sideNav > a:not([data-page="sales"]):not(#crmLink), body.billing-only #perfSub a:not([data-detail="billing"]),
+  body.billing-only #insSub, body.billing-only #mrNavSub { display: none !important; }
   #tuTable tr.tu-sec td { font-weight: 700; color: var(--ink); border-top: 2px solid var(--line); }
   .mr-depot tr.dpc td { font-weight: 700; background: #F0F4FF; }
   .mr-pivot tr.pgt td, .mr-depot tr.pgt td { background: var(--grand); font-weight: 700; font-family: "JetBrains Mono", monospace; border-bottom: 2px solid #C7DAF3; }
@@ -1425,7 +1427,7 @@ function crmBase(){
       <label class="modal-field"><span>Full Name <span class="required-star">*</span></span><input type="text" id="umName" placeholder="e.g. Rahul Sharma" maxlength="100" required></label>
       <label class="modal-field"><span>Email <span class="required-star">*</span></span><input type="email" id="umEmail" placeholder="rahul@sarlogisolutions.com" required></label>
       <label class="modal-field"><span>Role <span class="required-star">*</span></span>
-        <select id="umRole" required><option value="">Select a role</option><option value="admin">Admin</option><option value="finance">Finance (Finance report only)</option><option value="mr">M&amp;R Operations (M&amp;R report only)</option><option value="viewer">Viewer</option></select></label>
+        <select id="umRole" required><option value="">Select a role</option><option value="admin">Admin</option><option value="finance">Finance (Finance report only)</option><option value="mr">M&amp;R Operations (M&amp;R report only)</option><option value="billing">Billing (D&amp;D, Lease Rent and Tank Rent in Billing Details only)</option><option value="viewer">Viewer</option></select></label>
       <label class="modal-field" id="umStatusWrap"><span>Status</span>
         <select id="umStatus"><option value="active">Active</option><option value="disabled">Disabled (can't sign in)</option></select></label>
       <div class="modal-error hidden" id="umError"></div>
@@ -1447,7 +1449,7 @@ function crmBase(){
     </div>
     <p class="import-modal-hint">Expected columns: <b>Name</b>, <b>Email</b>, and optionally <b>Role</b> (Admin or Viewer). Column names are matched loosely (not case-sensitive).</p>
     <label class="modal-field"><span>Default Role <span style="text-transform:none;font-weight:400">(used for any row without its own Role)</span></span>
-      <select id="importDefaultRole"><option value="viewer">Viewer</option><option value="admin">Admin</option><option value="finance">Finance</option><option value="mr">M&amp;R Operations</option><option value="">None — require a Role column</option></select></label>
+      <select id="importDefaultRole"><option value="viewer">Viewer</option><option value="admin">Admin</option><option value="finance">Finance</option><option value="mr">M&amp;R Operations</option><option value="billing">Billing</option><option value="">None — require a Role column</option></select></label>
     <div id="importSummary"></div>
     <div class="import-preview-table-wrap">
       <table class="import-preview-table"><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody id="importBody"></tbody></table>
@@ -1899,7 +1901,11 @@ const isAdmin = () => state.me?.role === "admin";
 const ONLY_PAGE = { finance: "fin", mr: "mr" };
 const onlyPage = () => ONLY_PAGE[state.me?.role];
 const isFinanceOnly = () => !!onlyPage();   // any single-report user: no Performance data
-const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", viewer: "Viewer" };
+const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", billing: "Billing", viewer: "Viewer" };
+// Billing users (Admin Panel → Billing) see only Performance → Billing Details, with the Detention & Demurrage, Lease Rent and
+// Tank Rent baskets (the server sends no other lines) and the Total Revenue, Lease Revenue and Tank Rent cards (user, 11 Dec 2026)
+const isBillingOnly = () => state.me?.role === "billing";
+const BILLING_KPIS = ["Lease Revenue", "Tank Rent"];
 // The page is kept in memory, so the address bar keeps the page's own path with no #sales / #admin / ?…
 // (the path, not "/": opened through the Hub that is /dashboards/<slug>/, and "/" would be the Hub's home).
 let currentPage = "sales";   // after sign-in Performance (Billing Details) opens first
@@ -1909,6 +1915,7 @@ function route(next) {
   let page = PAGES[currentPage] ? currentPage : "sales";
   if ((page === "admin" || page === "usage" || page === "log") && !isAdmin()) page = "sales";
   if (onlyPage()) page = currentPage = onlyPage();
+  if (isBillingOnly()) { page = currentPage = "sales"; state.detail = "billing"; }
   for (const a of document.querySelectorAll(".side nav a:not(.sub)")) {
     if (a.dataset.pages ? a.dataset.pages.split(",").includes(page) : a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
@@ -2017,6 +2024,7 @@ function showUser(me) {
   $("adminNav").classList.toggle("hidden", me.role !== "admin");
   document.body.classList.toggle("finance-only", me.role === "finance");
   document.body.classList.toggle("mr-only", me.role === "mr");
+  document.body.classList.toggle("billing-only", me.role === "billing");
   if (me.role === "mr") { mrOpen = true; perfOpen = false; }   // its sub-items shown
   const name = me.name || me.email;
   $("who").textContent = `${name} · ${ROLE_LABEL[me.role] || me.role}`;
@@ -2149,7 +2157,7 @@ function render() {
   // cards (user, 2 Dec 2026): Detention & Demurrage, Tank Rent and Maintenance & Repair are baskets of the charge mapping sheet
   // (replacing the Detention / EXIM / M&R category cards); Lease Revenue stays the Lease category
   const bsum = (re) => lines.reduce((a, l) => a + (re.test(l.basket || "") ? l.amount : 0), 0);
-  const cards = [["Total Revenue", null], ...KPI_CARDS.map(([label, sel]) => [label, sel])];
+  const cards = [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !isBillingOnly() || BILLING_KPIS.includes(label)).map(([label, sel]) => [label, sel])];
   $("kpis").innerHTML = cards.map(([label, sel]) => {
     const cat = sel?.cat, v = !sel ? kAll.total : cat ? k.byCat[cat] : bsum(sel.re);
     return `<button class="kpi" data-cat="${esc(cat || "")}" data-basket="${esc(sel?.basket || "")}" data-label="${esc(label)}" title="${esc(money(v))}" style="border-top-color:${sel ? sel.color : "#1E3A8A"}">
@@ -4538,7 +4546,7 @@ function writeXlsx(file, sheets) {
 }
 
 // ============================================================ admin panel: users (layout follows the reference dashboard)
-const ROLE_GROUPS = [["admin", "Admin"], ["finance", "Finance"], ["mr", "M&R Operations"], ["viewer", "Viewer"]];
+const ROLE_GROUPS = [["admin", "Admin"], ["finance", "Finance"], ["mr", "M&R Operations"], ["billing", "Billing"], ["viewer", "Viewer"]];
 const AVATAR_COLORS = ["#2F6FB0", "#0EA6A6", "#1F9D5A", "#C99A3B", "#D6534A", "#7B5EA7", "#173A66"];
 const avatarColor = (s) => { let h = 0; for (const ch of s || "") h = (h * 31 + ch.charCodeAt(0)) % 997; return AVATAR_COLORS[h % AVATAR_COLORS.length]; };
 const initials = (s) => { const p = (s || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean); return ((p[0]?.[0] || "?") + (p[1]?.[0] || "")).toUpperCase(); };
