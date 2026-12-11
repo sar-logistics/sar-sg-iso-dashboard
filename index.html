@@ -403,6 +403,21 @@
   @media (max-width: 640px) { .kpis.cl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .cl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 12px; }
   .cl-filters .f select { min-width: 180px; max-width: 280px; }
+  /* Country menu with flags (a <select> can't show images) */
+  .cl-dd { position: relative; display: flex; align-items: center; gap: 9px; font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--accent); }
+  .cl-dd-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; min-width: 190px; max-width: 280px; padding: 0 34px 0 14px; border: 1px solid var(--line); border-radius: 999px;
+               background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%231C2136'/%3E%3C/svg%3E") no-repeat right 14px center;
+               font: 600 13px "Plus Jakarta Sans", sans-serif; letter-spacing: 0; text-transform: none; color: var(--ink); cursor: pointer; }
+  .cl-dd-btn:hover, .cl-dd-btn[aria-expanded="true"] { border-color: var(--accent); }
+  .cl-dd-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cl-dd-list { position: absolute; top: 44px; left: 0; z-index: 40; min-width: 240px; max-height: 320px; overflow-y: auto; padding: 6px; background: #fff;
+                border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 12px 30px rgb(15 42 77 / .16); text-transform: none; letter-spacing: 0; }
+  .cl-dd-list button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: none;
+                       font: 600 13px "Plus Jakarta Sans", sans-serif; color: var(--ink); text-align: left; cursor: pointer; }
+  .cl-dd-list button:hover, .cl-dd-list button:focus-visible { background: #EFF4FF; outline: none; }
+  .cl-dd-list button[aria-selected="true"] { background: #E3EBFD; color: var(--accent-dark); }
+  .cl-flag { flex: none; width: 20px; height: 15px; border-radius: 3px; object-fit: cover; box-shadow: 0 0 0 1px rgb(15 42 77 / .12); }
+  .cl-flag.none { display: inline-flex; align-items: center; justify-content: center; background: #EEF2F7; color: var(--ink-faint); font-size: 10px; box-shadow: none; }
   .cl-rate th, .cl-rate td { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; padding-left: 10px; padding-right: 10px; }
   /* fixed column widths so the whole table fits the card; long product / depot names wrap (user, 11 Dec 2026) */
   .cl-rate { table-layout: fixed; min-width: 900px; }
@@ -1241,7 +1256,9 @@ function crmBase(){
         </div>
       </div>
       <div class="cl-filters">
-        <label class="f">Country <select id="clCountry" aria-label="Country"></select></label>
+        <div class="cl-dd"><span id="clCountryLbl">Country</span>
+          <button type="button" class="cl-dd-btn" id="clCountry" aria-haspopup="listbox" aria-expanded="false"></button>
+          <div class="cl-dd-list hidden" id="clCountryList" role="listbox" aria-label="Country"></div></div>
         <label class="f">Depot <select id="clDepot" aria-label="Depot"></select></label>
         <button class="btn" id="clReset" type="button" style="display:inline-flex;align-items:center;gap:5px" title="Clear the Country and Depot filters and the Class / Packing Group column filters"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
         <div class="seg" id="clType" role="group" aria-label="Type"><button data-t="" aria-pressed="true">All</button><button data-t="dg" aria-pressed="false">DG</button><button data-t="non" aria-pressed="false">Non-DG</button></div>
@@ -4467,7 +4484,40 @@ async function loadClean() {
   }
 }
 $("clQ").oninput = (e) => { cl.q = e.target.value; cl.limit = 300; renderClean(); };
-$("clCountry").onchange = (e) => { cl.country = e.target.value; cl.depot = ""; cl.limit = 300; renderClean(); };   // a new country starts on All depots
+// Country menu with a flag in front of each country (user, 11 Dec 2026). Flags: the flag-icons SVGs on jsdelivr, matched to the
+// sheet's country names through the browser's own English country names, plus the usual short forms.
+const CL_CC = (() => {
+  const m = new Map(), dn = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
+  if (dn) for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+    const code = String.fromCharCode(a, b); let n; try { n = dn.of(code); } catch { continue; }
+    if (n && n !== code) m.set(n.toUpperCase(), code);
+  }
+  for (const [n, code] of Object.entries({ UAE: "AE", "U.A.E": "AE", "U.A.E.": "AE", USA: "US", "U.S.A": "US", "UNITED STATES OF AMERICA": "US", UK: "GB", "GREAT BRITAIN": "GB", ENGLAND: "GB",
+    "SOUTH KOREA": "KR", KOREA: "KR", "REPUBLIC OF KOREA": "KR", RUSSIA: "RU", VIETNAM: "VN", "VIET NAM": "VN", TURKEY: "TR", "TÜRKIYE": "TR", HOLLAND: "NL", "THE NETHERLANDS": "NL",
+    TAIWAN: "TW", "HONG KONG": "HK", MACAU: "MO", "CZECH REPUBLIC": "CZ", "IVORY COAST": "CI", SWAZILAND: "SZ", BURMA: "MM", KSA: "SA" })) m.set(n, code);
+  return m;
+})();
+const clFlag = (country) => {
+  const code = CL_CC.get(String(country || "").toUpperCase().replace(/\s+/g, " ").trim());
+  return code ? `<img class="cl-flag" src="https://cdn.jsdelivr.net/npm/flag-icons@7.2.3/flags/4x3/${code.toLowerCase()}.svg" alt="" loading="lazy">`
+    : '<span class="cl-flag none" aria-hidden="true">🌐</span>';
+};
+function clCountryMenu(open) {
+  $("clCountryList").classList.toggle("hidden", !open); $("clCountry").setAttribute("aria-expanded", open);
+  if (open) ($("clCountryList").querySelector('[aria-selected="true"]') || $("clCountryList").firstElementChild)?.focus();
+}
+$("clCountry").onclick = () => clCountryMenu($("clCountryList").classList.contains("hidden"));
+$("clCountryList").onclick = (e) => {
+  const b = e.target.closest("[data-c]"); if (!b) return;
+  cl.country = b.dataset.c; cl.depot = ""; cl.limit = 300;   // a new country starts on All depots
+  clCountryMenu(false); $("clCountry").focus(); renderClean();
+};
+$("clCountryList").onkeydown = (e) => {
+  const items = [...$("clCountryList").children], i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus(); }
+  if (e.key === "Escape") { e.stopPropagation(); clCountryMenu(false); $("clCountry").focus(); }
+};
+document.addEventListener("click", (e) => { if (!e.target.closest(".cl-dd")) clCountryMenu(false); });
 $("clDepot").onchange = (e) => { cl.depot = e.target.value; cl.limit = 300; renderClean(); };
 $("clReset").onclick = () => { Object.assign(cl, { country: "", depot: "", limit: 300 }); colFilterReset("clTable"); renderClean(); };
 // Class and Packing Group: funnel (column) filters in their headings, the same tick-box lists as the pop-ups (user, 11 Dec 2026)
@@ -4526,8 +4576,10 @@ function renderClean() {
   const countries = [...new Set(all.map((r) => r.country))].sort();
   if (cl.country && !countries.includes(cl.country)) cl.country = "";
   const ctryName = new Map(all.map((r) => [r.country, r.show.country]));
-  $("clCountry").innerHTML = [["", "All countries"], ...countries.map((c) => [c, ctryName.get(c)])]
-    .map(([c, l]) => `<option value="${esc(c)}"${cl.country === c ? " selected" : ""}>${esc(l)}</option>`).join("");
+  $("clCountry").innerHTML = cl.country ? `${clFlag(cl.country)}<span>${esc(ctryName.get(cl.country))}</span>` : "<span>All countries</span>";
+  $("clCountry").setAttribute("aria-label", `Country: ${cl.country ? ctryName.get(cl.country) : "All countries"}`);
+  $("clCountryList").innerHTML = [["", "All countries"], ...countries.map((c) => [c, ctryName.get(c)])]
+    .map(([c, l]) => `<button type="button" role="option" data-c="${esc(c)}" aria-selected="${cl.country === c}">${c ? clFlag(c) : '<span class="cl-flag none" aria-hidden="true">🌐</span>'}${esc(l)}</button>`).join("");
   // Depot: the selected country's depots (every depot when All countries); a depot name used at two locations shows its location
   const dep = new Map(); for (const r of all) if (!cl.country || r.country === cl.country) dep.set(clDepotKey(r), r);
   if (cl.depot && !dep.has(cl.depot)) cl.depot = "";
