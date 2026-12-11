@@ -405,13 +405,15 @@
   .cl-filters .f select { min-width: 180px; max-width: 280px; }
   .cl-rate th, .cl-rate td { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; padding-left: 10px; padding-right: 10px; }
   /* fixed column widths so the whole table fits the card; long product / depot names wrap (user, 11 Dec 2026) */
-  .cl-rate { table-layout: fixed; min-width: 640px; }
-  .cl-rate col.c-prod { width: 25%; } .cl-rate col.c-type { width: 11%; } .cl-rate col.c-depot { width: 24%; } .cl-rate col.c-loc { width: 22%; } .cl-rate col.c-cost { width: 18%; }
+  .cl-rate { table-layout: fixed; min-width: 900px; }
+  .cl-rate col.c-prod { width: 17%; } .cl-rate col.c-type { width: 9%; } .cl-rate col.c-cas { width: 10%; } .cl-rate col.c-un { width: 6%; }
+  .cl-rate col.c-cls { width: 6%; } .cl-rate col.c-pg { width: 8%; } .cl-rate col.c-depot { width: 17%; } .cl-rate col.c-loc { width: 12%; } .cl-rate col.c-cost { width: 15%; }
+  .cl-rate td.code { font-size: 12px; color: var(--ink-soft); }
   .cl-rate td { white-space: normal; overflow-wrap: anywhere; } .cl-rate th { white-space: normal; }
   .cl-rate th button { all: unset; cursor: pointer; } .cl-rate th button:hover { color: var(--accent); }
   .cl-rate th.rt, .cl-rate td.rt { text-align: right; }
   .cl-rate td { vertical-align: middle; }
-  .cl-rate .prod { font-weight: 700; } .cl-rate .meta { margin-top: 2px; font-size: 11.5px; color: var(--ink-faint); }
+  .cl-rate .prod { font-weight: 700; }
   .cl-rate .loc { color: var(--ink-soft); }
   .cl-type { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #EEF2F7; color: #475569; white-space: nowrap; }
   .cl-type.dg { background: #FDE3DE; color: #B42318; }
@@ -4452,7 +4454,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 // ============================================================ Cleaning Costs (M&R Operations)
 // Rows from the "Cleaning Cost Demo" Google Sheet 1WcshgXqvgj8GPBdTGj9dmcYPZYcAoKChSr6HRiyW2Nw (loaded into MongoDB
 // cleaningRates by sarfd_sync.py), not from SARFD (user, 9 Dec 2026). Shown as a rate card (user, 11 Dec 2026): summary cards,
-// Country / Depot / DG filters and one sortable list of product × depot rates, cheapest first; CAS / UN / Class / PG under the product.
+// Country / Depot / DG filters and one sortable list of product × depot rates, cheapest first; CAS No., UN, Class and Packing Group in their own columns.
 const cl = { data: null, q: "", country: "", depot: "", type: "", sort: { key: "cost", dir: 1 }, limit: 300 };
 async function loadClean() {
   $("clErr").classList.add("hidden");
@@ -4494,7 +4496,9 @@ function cleanAll() {
 const CL_RANK = { num: 0, text: 1, no: 2, none: 3 };
 const CL_SORT = {
   product: (a, b) => a.product.localeCompare(b.product), cat: (a, b) => a.cat.localeCompare(b.cat),
-  depot: (a, b) => a.depot.localeCompare(b.depot), loc: (a, b) => a.country.localeCompare(b.country) || a.loc.localeCompare(b.loc),
+  cas: (a, b) => a.cas.localeCompare(b.cas), un: (a, b) => a.un.localeCompare(b.un, undefined, { numeric: true }),
+  cls: (a, b) => a.cls.localeCompare(b.cls, undefined, { numeric: true }), pg: (a, b) => a.pg.localeCompare(b.pg),
+  depot: (a, b) => a.depot.localeCompare(b.depot), loc: (a, b) => a.loc.localeCompare(b.loc) || a.country.localeCompare(b.country),
   cost: (a, b) => CL_RANK[a.kind] - CL_RANK[b.kind] || (a.n ?? 0) - (b.n ?? 0),
 };
 function cleanRows(all) {
@@ -4504,7 +4508,9 @@ function cleanRows(all) {
     && (!q || [r.product, r.depot, r.loc, r.country, r.cat, r.cas, r.un].some((v) => v.toLowerCase().includes(q))));
   const { key, dir } = cl.sort, cmp = CL_SORT[key];
   // the cost order keeps amounts first both ways; only the amounts flip
-  return rows.sort((a, b) => (key === "cost" && a.kind !== b.kind ? cmp(a, b) : dir * cmp(a, b)) || a.product.localeCompare(b.product) || a.depot.localeCompare(b.depot) || a.i - b.i);
+  const blankLast = { cas: 1, un: 1, cls: 1, pg: 1 }[key];   // rows with no CAS / UN / Class / PG stay at the bottom both ways
+  return rows.sort((a, b) => (blankLast && !a[key] !== !b[key] ? !a[key] - !b[key] : 0)
+    || (key === "cost" && a.kind !== b.kind ? cmp(a, b) : dir * cmp(a, b)) || a.product.localeCompare(b.product) || a.depot.localeCompare(b.depot) || a.i - b.i);
 }
 const clMoney = (n) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 function renderClean() {
@@ -4549,15 +4555,15 @@ function renderClean() {
     const tip = r.eur && r8 ? ` title="${esc(`${r.eur} in the sheet, at €1 = $${r8.rate} (ECB ${r8.date || ""})`)}"` : "";
     return `<td class="rt"><span class="cl-amt"${tip}>${clMoney(r.n)}${tip ? " *" : ""}</span></td>`;
   };
-  const meta = (r) => [r.cas && `CAS ${r.cas}`, r.un && `UN ${r.un}`, r.cls && `Class ${r.cls}`, r.pg && `PG ${r.pg}`].filter(Boolean).join(" · ");
   const shown = rows.slice(0, cl.limit);
-  const body = shown.map((r) => `<tr><td><div class="prod" title="${esc(r.product)}">${esc(r.product) || '<span class="dash">(No product)</span>'}</div>${meta(r) ? `<div class="meta">${esc(meta(r))}</div>` : ""}</td>`
+  const body = shown.map((r) => `<tr><td><div class="prod" title="${esc(r.product)}">${esc(r.product) || '<span class="dash">(No product)</span>'}</div></td>`
     + `<td>${r.cat ? `<span class="cl-type${clIsDg(r.cat) ? " dg" : ""}">${esc(clTypeLabel(r.cat))}</span>` : ""}</td>`
+    + `<td class="code">${esc(r.cas)}</td><td class="code">${esc(r.un)}</td><td class="code">${esc(r.cls)}</td><td class="code">${esc(r.pg)}</td>`
     + `<td>${esc(r.show.depot || CL_NO.depot)}</td>`
-    + `<td class="loc">${esc([r.show.loc, r.show.country].filter(Boolean).join(" · "))}</td>${costCell(r)}</tr>`).join("");
+    + `<td class="loc" title="${esc(r.show.country)}">${esc(r.show.loc)}</td>${costCell(r)}</tr>`).join("");   // Location without the country (user, 11 Dec 2026)
   const th = (key, label, cls = "") => `<th class="${cls}"><button data-sort="${key}">${label}${cl.sort.key === key ? (cl.sort.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
-  $("clTable").innerHTML = `<colgroup><col class="c-prod"><col class="c-type"><col class="c-depot"><col class="c-loc"><col class="c-cost"></colgroup><thead><tr>${th("product", "Product")}${th("cat", "Type")}${th("depot", "Depot")}${th("loc", "Location")}${th("cost", "Reference Cost (USD)", "rt")}</tr></thead><tbody>`
-    + (body || '<tr><td colspan="5" style="text-align:center;padding:30px;color:#94a3b8">No cleaning costs match these filters</td></tr>') + "</tbody>";
+  $("clTable").innerHTML = `<colgroup><col class="c-prod"><col class="c-type"><col class="c-cas"><col class="c-un"><col class="c-cls"><col class="c-pg"><col class="c-depot"><col class="c-loc"><col class="c-cost"></colgroup><thead><tr>${th("product", "Product")}${th("cat", "Type")}${th("cas", "CAS No.")}${th("un", "UN")}${th("cls", "Class")}${th("pg", "Packing Group")}${th("depot", "Depot")}${th("loc", "Location")}${th("cost", "Reference Cost (USD)", "rt")}</tr></thead><tbody>`
+    + (body || '<tr><td colspan="9" style="text-align:center;padding:30px;color:#94a3b8">No cleaning costs match these filters</td></tr>') + "</tbody>";
 
   const at = cl.data.loadedAt ? new Date(cl.data.loadedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
   $("clFoot").innerHTML = (rows.length > shown.length ? `Showing ${n0(shown.length)} of ${n0(rows.length)} rates · <button class="btn" id="clMore">Show all</button><br>` : "")
