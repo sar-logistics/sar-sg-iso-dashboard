@@ -411,12 +411,9 @@
   .cl-rate .loc { color: var(--ink-soft); }
   .cl-type { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #EEF2F7; color: #475569; white-space: nowrap; }
   .cl-type.dg { background: #FDE3DE; color: #B42318; }
-  .cl-cost { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
-  .cl-bar { flex: none; width: 140px; height: 8px; border-radius: 4px; background: #EEF2F7; overflow: hidden; }
-  .cl-bar i { display: block; height: 100%; border-radius: 4px; }
   .cl-amt { min-width: 84px; text-align: right; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.5px; }
   .cl-no { font-size: 11.5px; font-weight: 700; color: #B42318; white-space: nowrap; }
-  @media (max-width: 640px) { .cl-bar { width: 60px; } }
+
   .mr-depot th.rt, .mr-depot td.rt { background: #F0F4FF; font-weight: 700; }
   .mr-depot tfoot td, .mr-pivot tfoot td { font-family: "JetBrains Mono", monospace; }
   .mr-pend td:nth-child(2) { max-width: none; }
@@ -4450,7 +4447,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 // ============================================================ Cleaning Costs (M&R Operations)
 // Rows from the "Cleaning Cost Demo" Google Sheet 1WcshgXqvgj8GPBdTGj9dmcYPZYcAoKChSr6HRiyW2Nw (loaded into MongoDB
 // cleaningRates by sarfd_sync.py), not from SARFD (user, 9 Dec 2026). Shown as a rate card (user, 11 Dec 2026): summary cards,
-// Country / DG filters and one sortable list of product × depot rates, cheapest first, with a cost bar; CAS / UN / Class / PG under the product.
+// Country / DG filters and one sortable list of product × depot rates, cheapest first; CAS / UN / Class / PG under the product.
 const cl = { data: null, q: "", country: "", type: "", sort: { key: "cost", dir: 1 }, limit: 300 };
 async function loadClean() {
   $("clErr").classList.add("hidden");
@@ -4529,16 +4526,14 @@ function renderClean() {
     + card("Cannot Clean", n0(nNo), "product / depot pairs", "#C24A2E", nNo ? ' style="color:#B42318"' : "");
   $("clSub").textContent = `Every product and depot in one list · ${n0(rows.length)} rate${rows.length === 1 ? "" : "s"}`;
 
-  // the list: bar length against the dearest amount shown, colour by where it falls in the range (cheap → dear)
+  // the list
   const r8 = cl.data.eurUsd;
   const costCell = (r) => {
     if (r.kind === "none") return '<td class="rt"><span style="color:var(--ink-faint)">–</span></td>';
     if (r.kind === "no") return '<td class="rt"><span class="cl-no">✕ Cannot clean</span></td>';
     if (r.kind === "text") return `<td class="rt"><span class="cl-no" style="color:var(--ink-soft)">${esc(r.cost)}</span></td>`;
-    const t = hi > lo ? (r.n - lo) / (hi - lo) : 0, col = t < 1 / 3 ? "#2F8F5B" : t < 2 / 3 ? "#C98A0B" : "#C2412D";
     const tip = r.eur && r8 ? ` title="${esc(`${r.eur} in the sheet, at €1 = $${r8.rate} (ECB ${r8.date || ""})`)}"` : "";
-    return `<td class="rt"><div class="cl-cost"><span class="cl-bar"><i style="width:${hi ? Math.max(4, (r.n / hi) * 100) : 0}%;background:${col}"></i></span>`
-      + `<span class="cl-amt"${tip}>${clMoney(r.n)}${tip ? " *" : ""}</span></div></td>`;
+    return `<td class="rt"><span class="cl-amt"${tip}>${clMoney(r.n)}${tip ? " *" : ""}</span></td>`;
   };
   const meta = (r) => [r.cas && `CAS ${r.cas}`, r.un && `UN ${r.un}`, r.cls && `Class ${r.cls}`, r.pg && `PG ${r.pg}`].filter(Boolean).join(" · ");
   const shown = rows.slice(0, cl.limit);
