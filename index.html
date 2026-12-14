@@ -562,6 +562,31 @@
   .fin-table th.net, .fin-table td.net { background: #E4EBFA; font-weight: 700; color: var(--ink); }
   .fin-table td.net.neg { color: var(--ink); }
   .fin-table .acc-input { width: 110px; text-align: right; }
+  /* Accounts Receivable layout: Net Outstanding | Outstanding Due | Not Due | On Account, ageing band (user, 14 Dec 2026) */
+  .fin-ar th.band { top: 0; height: 30px; padding: 4px 8px; background: var(--thead); border-bottom: 1px solid var(--line); }
+  .fin-ar th.band.ag { text-align: center; border-left: 1px solid #C7D3E6; }
+  .fin-ar thead tr.cols th { top: 30px; padding: 10px 12px; font-size: 11px; letter-spacing: .3px; }
+  .fin-ar .age-tog { border: 1px solid #C7D3E6; background: #fff; border-radius: 999px; padding: 2px 10px; font: 700 10.5px "Plus Jakarta Sans", sans-serif; letter-spacing: .4px; color: var(--ink); cursor: pointer; }
+  .fin-ar .age-tog:hover { background: #EEF2FA; }
+  .fin-ar th.c-net { background: #E4EBFA; color: #1E3A8A; box-shadow: inset 0 -2px 0 #1E3A8A; }
+  .fin-ar th.c-due { background: #FBE3E1; color: #B42318; border-left: 1px solid #C7D3E6; }
+  .fin-ar th.c-age { background: #FDF0EE; color: #B42318; }
+  .fin-ar th.c-nd { background: #E3F4E8; color: #1F7A45; }
+  .fin-ar th.c-acc { background: #FBF0D4; color: #8A5A00; }
+  .fin-ar td { padding: 10px 12px; font-size: 12.5px; }
+  .fin-ar td.c-net { color: #1E3A8A; font-weight: 600; background: #F6F8FD; }
+  .fin-ar td.c-due, .fin-ar td.c-age { color: #B42318; }
+  .fin-ar td.c-due { border-left: 1px solid #E3E8F0; }
+  .fin-ar td.c-nd { color: #1F7A45; }
+  .fin-ar td.c-acc { color: #8A5A00; }
+  .fin-ar td .zero { color: #B8C0CC; }
+  .fin-ar tr.fgt td { font-size: 13px; }
+  .fin-ar tr.fgt td.txt b { text-transform: uppercase; letter-spacing: .03em; }
+  .fin-ar tr.fgt td.txt .cnt { color: var(--ink-soft); font-weight: 500; font-size: 12px; }
+  .fin-ar tr.fgrp td.txt { text-transform: none; letter-spacing: 0; font-size: 13px; color: #1E3A8A; }
+  .fin-ar tr.fgrp td.txt .cnt { color: var(--ink-soft); font-weight: 500; margin-left: 6px; font-size: 12px; }
+  .fin-ar .grp-caret { border: 0; background: none; cursor: pointer; padding: 0 6px 0 0; color: #1E3A8A; font-size: 11px; }
+  .fin-ar tr.fin-ic td.party { font-weight: 500; }
   .acc-man { color: #7B5EA7; font-weight: 700; cursor: help; }
   .rem-edit { border: 0; background: none; padding: 0 0 0 6px; color: var(--ink-faint); cursor: pointer; vertical-align: -2px; }
   .rem-edit:hover { color: var(--accent); }
@@ -4341,9 +4366,42 @@ function renderFin() {
       return `<tr class="fgrp"><td class="txt"><button class="grp-tog" data-tog="${g}" aria-expanded="${open}" aria-label="${open ? "Collapse" : "Expand"} ${label}" title="${open ? "Collapse" : "Expand"}">${open ? "−" : "+"}</button>${label} (${n0(rs.length)})</td>${gcell(st.total, "", "gt")}${accCell(st.acc, null)}${netCell(st.net)}${FIN_COLS.map(([k]) => k === "due" ? gcell(finDue(st), k, "due") : gcell(st[k], k, "")).join("")}</tr>`
         + (open ? rs.map((r) => prow(r, "fin-ic")).join("") : "");
   }).join("");
+  if (showAcc) { $("finTable").classList.add("fin-ar"); $("finTable").innerHTML = finArTable(rows, sum); return; }
+  $("finTable").classList.remove("fin-ar");
   $("finTable").innerHTML = `<thead><tr><th class="txt">${S.party}</th><th class="gt">Grand Total</th>${showAcc ? '<th class="acc">On Account</th><th class="net">Net Outstanding</th>' : ""}${FIN_COLS.map(([k, l]) => `<th${k === "due" ? ' class="due"' : ""}>${l}</th>`).join("")}</tr></thead>
     <tbody>${body ? `<tr class="fgt"><td class="txt">Grand Total (${n0(rows.length)})</td>${cell(sum.total, "", "", "gt").replace('class="num"', 'class="num" data-all="1"')}${accCell(sum.acc, "")}${netCell(sum.net)}${FIN_COLS.map(([k]) => (k === "due" ? cell(finDue(sum), "", k, "due") : cell(sum[k], "", k)).replace('class="num"', 'class="num" data-all="1"')).join("")}</tr>` + body
       : `<tr><td colspan="${showAcc ? 10 : 8}" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>`}</tbody>`;   // Grand Total on top, numbers open the invoices (user, 26 Nov)
+}
+// Accounts Receivable table (user, 14 Dec 2026): Net Outstanding | Outstanding Due | Not Due | On Account; the Ageing
+// button opens Outstanding Due into < 30 / 30–60 / 60–90 / > 90 days. Negatives in brackets. Net = Due + Not Due + On Account.
+const finP = (v) => (Math.abs(v) < 0.5 ? '<span class="zero">–</span>' : (v < 0 ? `(${usd2(-v)})` : usd2(v)));
+function finArTable(rows, sum) {
+  const open = fin.ageOpen, DUE_AGES = FIN_AGES.slice(1);
+  const num = (v, cls, attrs) => `<td class="${cls}">${Math.abs(v) >= 0.5 && attrs != null ? `<button class="num" ${attrs}>${finP(v)}</button>` : finP(v)}</td>`;
+  const who = (party, grp, all) => (all ? 'data-all="1"' : grp ? `data-grp="${grp}"` : `data-p="${esc(party)}"`);
+  const cells = (r, party, grp, all) => {
+    const w = who(party, grp, all);
+    return num(r.net, "c-net", party != null && !grp ? `data-acc-p="${all ? "" : esc(party)}" title="How Net Outstanding is worked out"` : null)
+      + num(finDue(r), "c-due", `${w} data-age="due"`)
+      + (open ? DUE_AGES.map(([k]) => num(r[k], "c-age", `${w} data-age="${k}"`)).join("") : "")
+      + num(r.nd, "c-nd", `${w} data-age="nd"`)
+      + num(r.accSigned ?? r.acc, "c-acc", grp ? null : `data-acc-p="${all ? "" : esc(party)}" title="Show the receipts on account"`);
+  };
+  const ncols = 5 + (open ? DUE_AGES.length : 0);
+  const head = `<thead><tr><th class="band" colspan="2"></th><th class="band ag" colspan="${ncols - 2}"><button class="age-tog" data-age-tog="1" aria-expanded="${!!open}" title="${open ? "Hide" : "Show"} the ageing of Outstanding Due">AGEING ${open ? "◂" : "▸"}</button></th></tr>
+    <tr class="cols"><th class="txt">Customer</th><th class="c-net">Net Outstanding</th><th class="c-due">Outstanding Due</th>${open ? DUE_AGES.map(([, l]) => `<th class="c-age">${l}</th>`).join("") : ""}<th class="c-nd">Not Due</th><th class="c-acc">On Account</th></tr></thead>`;
+  if (!rows.length) return head + `<tbody><tr><td colspan="${ncols}" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr></tbody>`;
+  const byNet = (a, b) => Math.abs(b.net) - Math.abs(a.net) || a.party.localeCompare(b.party);
+  const body = finGroups().map(([g, label]) => {
+    const rs = rows.filter((r) => finGroupOf(r.party) === g).sort(byNet); if (!rs.length) return "";
+    const st = { net: 0, accSigned: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) };
+    for (const r of rs) { for (const [k] of FIN_AGES) st[k] += r[k]; st.net += r.net; st.accSigned += r.accSigned; }
+    const gOpen = finGrpOpen.has(fin.side + "|" + g);
+    return `<tr class="fgrp"><td class="txt"><button class="grp-caret" data-tog="${g}" aria-expanded="${gOpen}" title="${gOpen ? "Collapse" : "Expand"}">${gOpen ? "▾" : "▸"}</button>${label}<span class="cnt">${n0(rs.length)}</span></td>${cells(st, "", g)}</tr>`
+      + (gOpen ? rs.map((r) => `<tr class="fin-ic"><td class="txt party" title="${esc(r.party)}">${esc(r.party)}</td>${cells(r, r.party)}</tr>`).join("") : "");
+  }).join("");
+  const tot = { ...sum, accSigned: sum.acc };
+  return head + `<tbody><tr class="fgt"><td class="txt"><b>Grand Total</b> <span class="cnt">· ${n0(rows.length)} customers</span></td>${cells(tot, "", null, true)}</tr>${body}</tbody>`;
 }
 async function saveFinNote(party, fields) {
   fin.editing = null; fin.editingAcc = null;   // first, so the input's blur doesn't save a second time
@@ -4354,6 +4412,7 @@ async function saveFinNote(party, fields) {
 const saveRemark = (party, remark) => saveFinNote(party, { remark });
 const saveAcc = (party, raw) => saveFinNote(party, { onAccount: raw === "" ? null : Math.abs(Number(raw)) });
 $("finTable").onclick = (e) => {
+  if (e.target.closest("[data-age-tog]")) { fin.ageOpen = !fin.ageOpen; return renderFin(); }
   const tg = e.target.closest("[data-tog]"); if (tg) { const g = fin.side + "|" + tg.dataset.tog; finGrpOpen.has(g) ? finGrpOpen.delete(g) : finGrpOpen.add(g); return renderFin(); }
   const ed = e.target.closest("[data-edit]"); if (ed) { fin.editingAcc = null; fin.editing = ed.dataset.edit; return renderFin(); }
   const ea = e.target.closest("[data-edit-acc]"); if (ea) { fin.editing = null; fin.editingAcc = ea.dataset.editAcc; return renderFin(); }
