@@ -4310,7 +4310,7 @@ const finCoOk = (co) => fin.co === "both" || (co || "global") === fin.co;
 $("finCompany").onchange = (e) => { fin.co = e.target.value; fin.editing = null; fin.editingAcc = null; finFillMonths(); renderFin(); };
 const finInRange = (d) => { const m = d.date.slice(0, 7); return (!fin.from || m >= fin.from) && (!fin.to || m <= fin.to); };
 const finDocs = () => (fin.data?.docs || []).filter((d) => d.side === fin.side && finCoOk(d.co) && finInRange(d));
-const finShowAcc = () => fin.side === "ar";
+const finShowAcc = () => true;   // both Accounts Receivable and Payable (user, 14 Dec 2026)
 function finRows() {
   const q = fin.q.toLowerCase(), m = new Map();
   const row = (party) => { let r = m.get(party); if (!r) m.set(party, r = { party, total: 0, n: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) }); return r; };
@@ -4319,11 +4319,12 @@ function finRows() {
   // Parties with money on account but no open invoice still count (not when a month range is picked). (user, 14 Dec 2026)
   const acc = {};
   if (finShowAcc()) {
-    for (const [co, src] of [["global", fin.data?.onAccount?.ar], ["old", fin.data?.onAccountOld?.ar]])
+    for (const [co, src] of [["global", fin.data?.onAccount?.[fin.side]], ["old", fin.data?.onAccountOld?.[fin.side]]])
       if (finCoOk(co)) for (const [p, v] of Object.entries(src || {})) acc[p] = (acc[p] || 0) + v;
     if (!finRanged()) for (const p of Object.keys(acc)) row(p);
   }
-  const rows = [...m.values()].map((r) => { const a = acc[r.party] || 0; return { ...r, acc: a, accSigned: -a, accSource: a ? "sarfd" : "", net: r.total - a }; })
+  const rows = [...m.values()].map((r) => { const a = acc[r.party] || 0, as = fin.side === "ap" ? a : -a;   // receipts lower receivables; payments lower payables (shown negative)
+    return { ...r, acc: a, accSigned: as, accSource: a ? "sarfd" : "", net: r.total + as }; })
     .filter((r) => !q || r.party.toLowerCase().includes(q));
   return rows.sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || a.party.localeCompare(b.party));
 }
@@ -4333,7 +4334,7 @@ function renderFin() {
   for (const b of $("finTabs").children) b.setAttribute("aria-pressed", b.dataset.side === fin.side);
   $("finTitle").textContent = S.title; $("finTableTitle").textContent = S.table;
   $("finSub").textContent = ""; $("finSub").title = "";   // no subtitle under the title (only "Loading…" while the data loads)
-  $("finFoot").innerHTML = `Ageing columns = open invoices (invoice amount less what has been knocked off against them), aged by days past the due date: Not Due (due date today or later), then 1–30 (< 30), 31–60, 61–90 and over 90 days. Due = all overdue brackets added up.${finShowAcc() ? ` <b>On Account</b> = receipts and credit notes in SARFD not yet knocked off against an invoice (click it for the vouchers). <b>Net Outstanding</b> = Grand Total less On Account.` : ""}${fin.side === "ap" ? " Payables are shown as negative amounts, as in Syscon." : ""}
+  $("finFoot").innerHTML = `Ageing columns = open invoices (invoice amount less what has been knocked off against them), aged by days past the due date: Not Due (due date today or later), then 1–30 (< 30), 31–60, 61–90 and over 90 days. Due = all overdue brackets added up.${finShowAcc() ? ` <b>On Account</b> = ${fin.side === "ap" ? "payments" : "receipts and credit notes"} in SARFD not yet knocked off against an invoice (click it for the vouchers). <b>Net Outstanding</b> = Outstanding Due + Not Due + On Account.` : ""}${fin.side === "ap" ? " Payables are shown as negative amounts, as in Syscon." : ""}
     From / To pick open invoices by invoice date.`;
 
   const rows = finRows(), docs = finDocs();
@@ -4372,7 +4373,7 @@ function renderFin() {
     <tbody>${body ? `<tr class="fgt"><td class="txt">Grand Total (${n0(rows.length)})</td>${cell(sum.total, "", "", "gt").replace('class="num"', 'class="num" data-all="1"')}${accCell(sum.acc, "")}${netCell(sum.net)}${FIN_COLS.map(([k]) => (k === "due" ? cell(finDue(sum), "", k, "due") : cell(sum[k], "", k)).replace('class="num"', 'class="num" data-all="1"')).join("")}</tr>` + body
       : `<tr><td colspan="${showAcc ? 10 : 8}" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>`}</tbody>`;   // Grand Total on top, numbers open the invoices (user, 26 Nov)
 }
-// Accounts Receivable table (user, 14 Dec 2026): Net Outstanding | Outstanding Due | Not Due | On Account; the Ageing
+// Accounts Receivable / Payable table (user, 14 Dec 2026; Payable same layout): Net Outstanding | Outstanding Due | Not Due | On Account; the Ageing
 // button opens Outstanding Due into < 30 / 30–60 / 60–90 / > 90 days. Negatives in brackets. Net = Due + Not Due + On Account.
 const finP = (v) => (Math.abs(v) < 0.5 ? '<span class="zero">–</span>' : (v < 0 ? `(${usd2(-v)})` : usd2(v)));
 function finArTable(rows, sum) {
@@ -4389,7 +4390,7 @@ function finArTable(rows, sum) {
   };
   const ncols = 5 + (open ? DUE_AGES.length : 0);
   const head = `<thead><tr><th class="band" colspan="2"></th><th class="band ag" colspan="${ncols - 2}"><button class="age-tog" data-age-tog="1" aria-expanded="${!!open}" title="${open ? "Hide" : "Show"} the ageing of Outstanding Due">AGEING ${open ? "◂" : "▸"}</button></th></tr>
-    <tr class="cols"><th class="txt">Customer</th><th class="c-net">Net Outstanding</th><th class="c-due">Outstanding Due</th>${open ? DUE_AGES.map(([, l]) => `<th class="c-age">${l}</th>`).join("") : ""}<th class="c-nd">Not Due</th><th class="c-acc">On Account</th></tr></thead>`;
+    <tr class="cols"><th class="txt">${FIN_SIDES[fin.side].party}</th><th class="c-net">Net Outstanding</th><th class="c-due">Outstanding Due</th>${open ? DUE_AGES.map(([, l]) => `<th class="c-age">${l}</th>`).join("") : ""}<th class="c-nd">Not Due</th><th class="c-acc">On Account</th></tr></thead>`;
   if (!rows.length) return head + `<tbody><tr><td colspan="${ncols}" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr></tbody>`;
   const byNet = (a, b) => Math.abs(b.net) - Math.abs(a.net) || a.party.localeCompare(b.party);
   const body = finGroups().map(([g, label]) => {
@@ -4401,7 +4402,7 @@ function finArTable(rows, sum) {
       + (gOpen ? rs.map((r) => `<tr class="fin-ic"><td class="txt party" title="${esc(r.party)}">${esc(r.party)}</td>${cells(r, r.party)}</tr>`).join("") : "");
   }).join("");
   const tot = { ...sum, accSigned: sum.acc };
-  return head + `<tbody><tr class="fgt"><td class="txt"><b>Grand Total</b> <span class="cnt">· ${n0(rows.length)} customers</span></td>${cells(tot, "", null, true)}</tr>${body}</tbody>`;
+  return head + `<tbody><tr class="fgt"><td class="txt"><b>Grand Total</b> <span class="cnt">· ${n0(rows.length)} ${fin.side === "ap" ? "vendors" : "customers"}</span></td>${cells(tot, "", null, true)}</tr>${body}</tbody>`;
 }
 async function saveFinNote(party, fields) {
   fin.editing = null; fin.editingAcc = null;   // first, so the input's blur doesn't save a second time
