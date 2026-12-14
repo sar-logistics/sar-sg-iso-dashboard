@@ -540,6 +540,7 @@
   /* ---------- finance recovery ---------- */
   #finPage { align-content: start; }
   .kpis.fin-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpis.fin-kpis.with-acc { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .fin-table th, .fin-table td { white-space: nowrap; padding: 8px 8px; text-align: right; }
   .fin-table td { font-size: 12px; }
   .fin-table thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
@@ -565,8 +566,8 @@
   .rem-edit { border: 0; background: none; padding: 0 0 0 6px; color: var(--ink-faint); cursor: pointer; vertical-align: -2px; }
   .rem-edit:hover { color: var(--accent); }
   .rem-input { width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 6px; font: inherit; font-size: 12px; }
-  @media (max-width: 1200px) { .kpis.fin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @media (max-width: 640px) { .kpis.fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1200px) { .kpis.fin-kpis, .kpis.fin-kpis.with-acc { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .kpis.fin-kpis, .kpis.fin-kpis.with-acc { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
   /* ---------- usage analytics (matches the reference dashboard) ---------- */
   .ua-actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -4284,12 +4285,21 @@ const finCoOk = (co) => fin.co === "both" || (co || "global") === fin.co;
 $("finCompany").onchange = (e) => { fin.co = e.target.value; fin.editing = null; fin.editingAcc = null; finFillMonths(); renderFin(); };
 const finInRange = (d) => { const m = d.date.slice(0, 7); return (!fin.from || m >= fin.from) && (!fin.to || m <= fin.to); };
 const finDocs = () => (fin.data?.docs || []).filter((d) => d.side === fin.side && finCoOk(d.co) && finInRange(d));
+const finShowAcc = () => fin.side === "ar";
 function finRows() {
   const q = fin.q.toLowerCase(), m = new Map();
   const row = (party) => { let r = m.get(party); if (!r) m.set(party, r = { party, total: 0, n: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) }); return r; };
   for (const d of finDocs()) { const r = row(d.party); r[finAge(d)] += d.outstanding; r.total += d.outstanding; r.n++; }
-  // parties with money on account but no open invoice still count (not when a month range is picked)
-  const rows = [...m.values()].filter((r) => !q || r.party.toLowerCase().includes(q));
+  // On Account (receivables only): receipts and credit notes in SARFD not knocked off against an invoice, for the picked company.
+  // Parties with money on account but no open invoice still count (not when a month range is picked). (user, 14 Dec 2026)
+  const acc = {};
+  if (finShowAcc()) {
+    for (const [co, src] of [["global", fin.data?.onAccount?.ar], ["old", fin.data?.onAccountOld?.ar]])
+      if (finCoOk(co)) for (const [p, v] of Object.entries(src || {})) acc[p] = (acc[p] || 0) + v;
+    if (!finRanged()) for (const p of Object.keys(acc)) row(p);
+  }
+  const rows = [...m.values()].map((r) => { const a = acc[r.party] || 0; return { ...r, acc: a, accSigned: -a, accSource: a ? "sarfd" : "", net: r.total - a }; })
+    .filter((r) => !q || r.party.toLowerCase().includes(q));
   return rows.sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || a.party.localeCompare(b.party));
 }
 function renderFin() {
@@ -4298,12 +4308,13 @@ function renderFin() {
   for (const b of $("finTabs").children) b.setAttribute("aria-pressed", b.dataset.side === fin.side);
   $("finTitle").textContent = S.title; $("finTableTitle").textContent = S.table;
   $("finSub").textContent = ""; $("finSub").title = "";   // no subtitle under the title (only "Loading…" while the data loads)
-  $("finFoot").innerHTML = `Ageing columns = open invoices (invoice amount less what has been knocked off against them), aged by days past the due date: Not Due (due date today or later), then 1–30 (< 30), 31–60, 61–90 and over 90 days. Due = all overdue brackets added up.${fin.side === "ap" ? " Payables are shown as negative amounts, as in Syscon." : ""}
+  $("finFoot").innerHTML = `Ageing columns = open invoices (invoice amount less what has been knocked off against them), aged by days past the due date: Not Due (due date today or later), then 1–30 (< 30), 31–60, 61–90 and over 90 days. Due = all overdue brackets added up.${finShowAcc() ? ` <b>On Account</b> = receipts and credit notes in SARFD not yet knocked off against an invoice (click it for the vouchers). <b>Net Outstanding</b> = Grand Total less On Account.` : ""}${fin.side === "ap" ? " Payables are shown as negative amounts, as in Syscon." : ""}
     From / To pick open invoices by invoice date.`;
 
   const rows = finRows(), docs = finDocs();
-  const sum = { total: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) };
-  for (const r of rows) { for (const [k] of FIN_AGES) sum[k] += r[k]; sum.total += r.total; }
+  const sum = { total: 0, acc: 0, net: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) };
+  for (const r of rows) { for (const [k] of FIN_AGES) sum[k] += r[k]; sum.total += r.total; sum.acc += r.accSigned; sum.net += r.net; }
+  const showAcc = finShowAcc();
   const cnt = {}; for (const d of docs) cnt[finAge(d)] = (cnt[finAge(d)] || 0) + 1;
   const card = (label, value, note, color, attr = "") => `<button class="kpi" ${attr} style="border-top-color:${color}"><div class="lbl">${label}</div><div class="val">${moneyCr(value)}</div><div class="note muted">${note}</div></button>`;
   const pctOf = (v) => (sum.total ? ` · ${(v / sum.total * 100).toFixed(0)}%` : "");
@@ -4312,23 +4323,27 @@ function renderFin() {
     + card(FIN_AGES.find(([x]) => x === "d0")[1], sum.d0, `${n0(cnt.d0 || 0)} invoices${pctOf(sum.d0)}`, "#C9A227", 'data-age="d0"')
     + card(FIN_AGES.find(([x]) => x === "d30")[1], sum.d30, `${n0(cnt.d30 || 0)} invoices${pctOf(sum.d30)}`, "#D98E04", 'data-age="d30"')
     + card(FIN_AGES.find(([x]) => x === "d60")[1], sum.d60, `${n0(cnt.d60 || 0)} invoices${pctOf(sum.d60)}`, "#E0712B", 'data-age="d60"')
-    + card(FIN_AGES.find(([x]) => x === "d90")[1], sum.d90, `${n0(cnt.d90 || 0)} invoices${pctOf(sum.d90)}`, "#C24A2E", 'data-age="d90"');
+    + card(FIN_AGES.find(([x]) => x === "d90")[1], sum.d90, `${n0(cnt.d90 || 0)} invoices${pctOf(sum.d90)}`, "#C24A2E", 'data-age="d90"')
+    + (showAcc ? card("On Account", sum.acc, `${n0(rows.filter((r) => r.acc).length)} parties · Net ${usd2(sum.net)}`, "#7B5EA7") : "");
+  $("finKpis").classList.toggle("with-acc", showAcc);
 
   const cell = (v, party, age, cls = "") => `<td class="${cls}${v < 0 ? " neg" : ""}">${Math.abs(v) >= 0.005 ? `<button class="num" data-p="${esc(party)}"${age ? ` data-age="${age}"` : ""}>${usd2(v)}</button>` : ""}</td>`;
-  const prow = (r, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td class="txt party" title="${esc(r.party)}">${esc(r.party)}</td>${cell(r.total, r.party, "", "gt")}${FIN_COLS.map(([k]) => k === "due" ? cell(finDue(r), r.party, k, "due") : cell(r[k], r.party, k)).join("")}</tr>`;   // Grand Total right after the party
+  const accCell = (v, party) => showAcc ? `<td class="acc${v < 0 ? " neg" : ""}">${Math.abs(v) >= 0.005 ? (party != null ? `<button class="num" data-acc-p="${esc(party)}" title="Show the receipts on account">${usd2(v)}</button>` : usd2(v)) : ""}</td>` : "";
+  const netCell = (v) => showAcc ? `<td class="net${v < 0 ? " neg" : ""}">${Math.abs(v) >= 0.005 ? usd2(v) : ""}</td>` : "";
+  const prow = (r, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td class="txt party" title="${esc(r.party)}">${esc(r.party)}</td>${cell(r.total, r.party, "", "gt")}${accCell(r.accSigned, r.party)}${netCell(r.net)}${FIN_COLS.map(([k]) => k === "due" ? cell(finDue(r), r.party, k, "due") : cell(r[k], r.party, k)).join("")}</tr>`;   // Grand Total right after the party
   // Customers / Vendors, then Intercompany, each with a subtotal row and a +/− toggle
   const body = finGroups().map(([g, label]) => {
       const rs = rows.filter((r) => finGroupOf(r.party) === g); if (!rs.length) return "";
-      const st = { total: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) };
-      for (const r of rs) { for (const [k] of FIN_AGES) st[k] += r[k]; st.total += r.total; }
+      const st = { total: 0, acc: 0, net: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) };
+      for (const r of rs) { for (const [k] of FIN_AGES) st[k] += r[k]; st.total += r.total; st.acc += r.accSigned; st.net += r.net; }
       const gcell = (v, age, cls) => cell(v, "", age, cls).replace('class="num"', `class="num" data-grp="${g}"`);
       const open = finGrpOpen.has(fin.side + "|" + g);
-      return `<tr class="fgrp"><td class="txt"><button class="grp-tog" data-tog="${g}" aria-expanded="${open}" aria-label="${open ? "Collapse" : "Expand"} ${label}" title="${open ? "Collapse" : "Expand"}">${open ? "−" : "+"}</button>${label} (${n0(rs.length)})</td>${gcell(st.total, "", "gt")}${FIN_COLS.map(([k]) => k === "due" ? gcell(finDue(st), k, "due") : gcell(st[k], k, "")).join("")}</tr>`
+      return `<tr class="fgrp"><td class="txt"><button class="grp-tog" data-tog="${g}" aria-expanded="${open}" aria-label="${open ? "Collapse" : "Expand"} ${label}" title="${open ? "Collapse" : "Expand"}">${open ? "−" : "+"}</button>${label} (${n0(rs.length)})</td>${gcell(st.total, "", "gt")}${accCell(st.acc, null)}${netCell(st.net)}${FIN_COLS.map(([k]) => k === "due" ? gcell(finDue(st), k, "due") : gcell(st[k], k, "")).join("")}</tr>`
         + (open ? rs.map((r) => prow(r, "fin-ic")).join("") : "");
   }).join("");
-  $("finTable").innerHTML = `<thead><tr><th class="txt">${S.party}</th><th class="gt">Grand Total</th>${FIN_COLS.map(([k, l]) => `<th${k === "due" ? ' class="due"' : ""}>${l}</th>`).join("")}</tr></thead>
-    <tbody>${body ? `<tr class="fgt"><td class="txt">Grand Total (${n0(rows.length)})</td>${cell(sum.total, "", "", "gt").replace('class="num"', 'class="num" data-all="1"')}${FIN_COLS.map(([k]) => (k === "due" ? cell(finDue(sum), "", k, "due") : cell(sum[k], "", k)).replace('class="num"', 'class="num" data-all="1"')).join("")}</tr>` + body
-      : '<tr><td colspan="8" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>'}</tbody>`;   // Grand Total on top, numbers open the invoices (user, 26 Nov)
+  $("finTable").innerHTML = `<thead><tr><th class="txt">${S.party}</th><th class="gt">Grand Total</th>${showAcc ? '<th class="acc">On Account</th><th class="net">Net Outstanding</th>' : ""}${FIN_COLS.map(([k, l]) => `<th${k === "due" ? ' class="due"' : ""}>${l}</th>`).join("")}</tr></thead>
+    <tbody>${body ? `<tr class="fgt"><td class="txt">Grand Total (${n0(rows.length)})</td>${cell(sum.total, "", "", "gt").replace('class="num"', 'class="num" data-all="1"')}${accCell(sum.acc, "")}${netCell(sum.net)}${FIN_COLS.map(([k]) => (k === "due" ? cell(finDue(sum), "", k, "due") : cell(sum[k], "", k)).replace('class="num"', 'class="num" data-all="1"')).join("")}</tr>` + body
+      : `<tr><td colspan="${showAcc ? 10 : 8}" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr>`}</tbody>`;   // Grand Total on top, numbers open the invoices (user, 26 Nov)
 }
 async function saveFinNote(party, fields) {
   fin.editing = null; fin.editingAcc = null;   // first, so the input's blur doesn't save a second time
@@ -4342,7 +4357,7 @@ $("finTable").onclick = (e) => {
   const tg = e.target.closest("[data-tog]"); if (tg) { const g = fin.side + "|" + tg.dataset.tog; finGrpOpen.has(g) ? finGrpOpen.delete(g) : finGrpOpen.add(g); return renderFin(); }
   const ed = e.target.closest("[data-edit]"); if (ed) { fin.editingAcc = null; fin.editing = ed.dataset.edit; return renderFin(); }
   const ea = e.target.closest("[data-edit-acc]"); if (ea) { fin.editing = null; fin.editingAcc = ea.dataset.editAcc; return renderFin(); }
-  const ac = e.target.closest("[data-acc-p]"); if (ac) return openAccDetail(ac.dataset.accP);
+  const ac = e.target.closest("[data-acc-p]"); if (ac) return openAccDetail(ac.dataset.accP || null);
   const b = e.target.closest("button.num"); if (!b) return;
   const { p, age, all, grp } = b.dataset;
   if (grp) { const ps = new Set(finRows().filter((r) => finGroupOf(r.party) === grp).map((r) => r.party)); return openFinDocs(`${finGrpLabel(grp)} › ${finAgeLabel(age)}`, (d) => ps.has(d.party) && finAgeIs(d, age)); }
@@ -4378,12 +4393,13 @@ $("finXlsx").onclick = () => {
   const S = FIN_SIDES[fin.side], rows = finRows();
   const ar = true, cat = (p) => ({ Category: finGrpLabel(finGroupOf(p)) });   // both sides carry the category
   rows.sort((a, b) => (finGroupOf(a.party) === "ic" ? 1 : 0) - (finGroupOf(b.party) === "ic" ? 1 : 0));
-  const pivot = rows.map((r) => ({ ...cat(r.party), [S.party]: r.party, "Grand Total": +r.total.toFixed(2), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, +(k === "due" ? finDue(r) : r[k]).toFixed(2)])) }));
+  const accCols = (r) => (finShowAcc() ? { "On Account": +r.accSigned.toFixed(2), "Net Outstanding": +r.net.toFixed(2) } : {});
+  const pivot = rows.map((r) => ({ ...cat(r.party), [S.party]: r.party, "Grand Total": +r.total.toFixed(2), ...accCols(r), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, +(k === "due" ? finDue(r) : r[k]).toFixed(2)])) }));
   const sum = (k) => +rows.reduce((t, r) => t + (k === "due" ? finDue(r) : r[k]), 0).toFixed(2);
-  pivot.push({ ...(ar ? { Category: "" } : {}), [S.party]: "Grand Total", "Grand Total": sum("total"), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, sum(k)])) });
+  pivot.push({ ...(ar ? { Category: "" } : {}), [S.party]: "Grand Total", "Grand Total": sum("total"), ...(finShowAcc() ? { "On Account": sum("accSigned"), "Net Outstanding": sum("net") } : {}), ...Object.fromEntries(FIN_COLS.map(([k, l]) => [l, sum(k)])) });
   const parties = new Set(rows.map((r) => r.party));
   const docs = finDocs().filter((d) => parties.has(d.party)).map((d) => ({ ...cat(d.party), ...finDocRow(d) }));
-  writeXlsx(`SAR_${S.title.replace(/ /g, "_")}_${todayIso()}.xlsx`, [[S.table, pivot, [...(ar ? [24] : []), 44, 16, 16, 16, 16, 16, 16, 16]], ["Invoices", docs, [...(ar ? [24] : []), 40, 22, 20, 12, 12, 8, 12, 14, 14, 14, 18, 22, 10], ar ? 4 : 3]]);
+  writeXlsx(`SAR_${S.title.replace(/ /g, "_")}_${todayIso()}.xlsx`, [[S.table, pivot, [...(ar ? [24] : []), 44, 16, ...(finShowAcc() ? [16, 16] : []), 16, 16, 16, 16, 16, 16]], ["Invoices", docs, [...(ar ? [24] : []), 40, 22, 20, 12, 12, 8, 12, 14, 14, 14, 18, 22, 10], ar ? 4 : 3]]);
 };
 const finDocRow = (d) => ({ Party: d.party, "Reference No": d.ref, "Invoice No": d.invoiceNo, "Reference Date": new Date(d.date + "T00:00"), "Due Date": new Date(d.due + "T00:00"),
   "Credit Period": d.creditPeriod, "Overdue Days": overdueDays(d), "Invoice Amount": d.amount, "Adjusted Amount": d.adjusted, "Outstanding Amount": d.outstanding,
@@ -4403,8 +4419,8 @@ function renderAccDetail() {
   const tot = rows.reduce((t, r) => ({ total: t.total + r.total, acc: t.acc + r.accSigned, net: t.net + r.net }), { total: 0, acc: 0, net: 0 });
   const vouchers = accVouchers(), ap = fin.side === "ap";
   $("fTitle").textContent = fin.drill.title;
-  $("fSub").textContent = p ? (rows[0]?.accSource === "admin" ? `Using the amount entered by ${rows[0].accBy || "an admin"} on ${fmtD(rows[0].accAt)}` : rows[0]?.accSource === "sarfd" ? "Using unallocated money in SARFD" : "No on-account amount")
-    : `${n0(rows.filter((r) => r.acc).length)} parties with money on account`;
+  $("fSub").textContent = p ? (rows[0]?.acc ? "Receipts and credit notes in SARFD not knocked off against an invoice" : "No on-account amount")
+    : `${n0(rows.filter((r) => r.acc).length)} parties with money on account · ${FIN_CO_LABEL[fin.co]}`;
   const sec = (title, cols) => `<tr><th colspan="${cols}" style="background:var(--grand);text-align:left;font-size:11.5px">${title}</th></tr>`;
   let html = "<tbody>";
   // 1. calculation
@@ -4412,19 +4428,11 @@ function renderAccDetail() {
     + `<tr><td colspan="6">Grand Total — open invoices${p ? "" : ` (${n0(rows.length)} parties)`}</td><td class="amt mono">${usd2(tot.total)}</td></tr>`
     + `<tr><td colspan="6">On Account — ${ap ? "paid" : "received"} but not knocked off against invoices</td><td class="amt mono${tot.acc < 0 ? " neg" : ""}">${usd2(tot.acc)}</td></tr>`
     + `<tr><td colspan="6"><b>Net Outstanding</b></td><td class="amt mono"><b>${usd2(tot.net)}</b></td></tr>`;
-  // 2. per-party split (all parties) or the admin entry + history (one party)
+  // 2. per-party split (all parties)
   if (!p) {
-    html += sec("By party", 7) + `<tr><th>Party</th><th>Source</th><th>Entered by</th><th>Entered on</th><th class="amt">Grand Total</th><th class="amt">On Account</th><th class="amt">Net Outstanding</th></tr>`
-      + rows.filter((r) => r.acc).sort((a, b) => b.acc - a.acc).map((r) => `<tr><td class="name" title="${esc(r.party)}"><button class="charge-link" data-acc-party="${esc(r.party)}">${esc(r.party)}</button></td>
-          <td>${r.accSource === "admin" ? "Entered ✎" : "SARFD"}</td><td>${r.accSource === "admin" ? esc(r.accBy || "") : dash}</td><td>${r.accSource === "admin" ? fmtD(r.accAt) : dash}</td>
+    html += sec("By party", 7) + `<tr><th colspan="4">Party</th><th class="amt">Grand Total</th><th class="amt">On Account</th><th class="amt">Net Outstanding</th></tr>`
+      + rows.filter((r) => r.acc).sort((a, b) => b.acc - a.acc).map((r) => `<tr><td class="name" colspan="4" title="${esc(r.party)}"><button class="charge-link" data-acc-party="${esc(r.party)}">${esc(r.party)}</button></td>
           <td class="amt mono">${usd2(r.total)}</td><td class="amt mono${r.accSigned < 0 ? " neg" : ""}">${usd2(r.accSigned)}</td><td class="amt mono">${usd2(r.net)}</td></tr>`).join("");
-  } else {
-    const note = fin.remarks.get(remKey(fin.side, p)) || {}, log = [...(note.onAccountLog || [])].reverse();
-    html += sec("Amount entered on the dashboard", 7) + `<tr><th>Date</th><th colspan="3">Entered by</th><th colspan="2">Change</th><th class="amt">Amount</th></tr>`;
-    if (note.onAccount != null && !log.length) html += `<tr><td>${fmtD(note.onAccountAt)}</td><td colspan="3">${esc(note.onAccountBy || "")}</td><td colspan="2">Current amount</td><td class="amt mono">${usd2(note.onAccount)}</td></tr>`;
-    html += log.map((l, i) => `<tr><td>${fmtD(l.at)}</td><td colspan="3">${esc(l.by || "")}</td><td colspan="2">${i === 0 ? "Current" : "Earlier"}${l.amount == null ? " — cleared, uses SARFD" : ""}</td>
-        <td class="amt mono">${l.amount == null ? dash : usd2(l.amount)}</td></tr>`).join("");
-    if (note.onAccount == null && !log.length) html += `<tr><td colspan="7" class="blank">Nothing entered — ${isAdmin() ? "use the pencil in the On Account cell to enter an amount" : "an admin can enter an amount"}.</td></tr>`;
   }
   // 3. unallocated vouchers in SARFD
   html += sec(`${ap ? "Payments" : "Receipts and credit notes"} in SARFD not knocked off against an invoice`, 7)
@@ -4432,7 +4440,7 @@ function renderAccDetail() {
     + (vouchers.map((v) => `<tr><td class="mono">${esc(v.voucherNo)}</td><td>${esc(v.type)}</td><td>${fmtD(v.date)}</td>
         <td class="name" title="${esc(p ? [v.ref, v.narration].filter(Boolean).join(" · ") : v.party)}">${esc(p ? [v.ref, v.narration].filter(Boolean).join(" · ") : v.party) || dash}</td>
         <td class="amt mono">${usd2(v.amount)}</td><td class="amt mono">${usd2(v.allocated)}</td><td class="amt mono">${usd2(v.onAccount)}</td></tr>`).join("")
-      || `<tr><td colspan="7" class="blank">None — SARFD has no unallocated ${ap ? "payments" : "receipts or credit notes"} for ${p ? "this party" : FIN_CO_LABEL[fin.co]}${p && rows[0]?.accSource === "admin" ? ", so the entered amount is used" : ""}.</td></tr>`);
+      || `<tr><td colspan="7" class="blank">None — SARFD has no unallocated ${ap ? "payments" : "receipts or credit notes"} for ${p ? "this party" : FIN_CO_LABEL[fin.co]}.</td></tr>`);
   $("fTable").innerHTML = html + "</tbody>";
 }
 $("fTable").addEventListener("click", (e) => { const b = e.target.closest("[data-acc-party]"); if (b) openAccDetail(b.dataset.accParty); });
@@ -4469,11 +4477,10 @@ $("fXlsx").onclick = () => {
   const file = `${fin.drill.title.replace(/[^\w]+/g, "_").slice(0, 80)}_${todayIso()}.xlsx`;
   if (!fin.drill.acc) return writeXlsx(file, [["Invoices", finDocRows().map(finDocRow), [40, 22, 20, 12, 12, 8, 12, 14, 14, 14, 18, 22, 10], 3]]);
   const p = fin.drill.party, rows = finRows().filter((r) => (!p || r.party === p) && (p || r.acc));
-  const parties = rows.map((r) => ({ Party: r.party, Source: r.accSource === "admin" ? "Entered" : r.accSource === "sarfd" ? "SARFD" : "", "Entered by": r.accSource === "admin" ? r.accBy || "" : "",
-    "Entered on": r.accSource === "admin" && r.accAt ? new Date(r.accAt) : "", "Grand Total": +r.total.toFixed(2), "On Account": +r.accSigned.toFixed(2), "Net Outstanding": +r.net.toFixed(2) }));
+  const parties = rows.map((r) => ({ Party: r.party, "Grand Total": +r.total.toFixed(2), "On Account": +r.accSigned.toFixed(2), "Net Outstanding": +r.net.toFixed(2) }));
   const vouchers = accVouchers().map((v) => ({ "Voucher No": v.voucherNo, Type: v.type, Date: v.date ? new Date(v.date + "T00:00") : "", Party: v.party, Reference: v.ref, Narration: v.narration,
     Amount: v.amount, "Knocked off": v.allocated, "On Account": v.onAccount }));
-  writeXlsx(file, [["On Account", parties, [40, 10, 30, 14, 16, 16, 16], 3], ["SARFD vouchers", vouchers, [18, 22, 12, 36, 18, 40, 14, 14, 14], 2]]);
+  writeXlsx(file, [["On Account", parties, [40, 16, 16, 16]], ["SARFD vouchers", vouchers, [18, 22, 12, 36, 18, 40, 14, 14, 14], 2]]);
 };
 
 // ---- Excel helper: sheets = [[name, rows, column widths, date column index?]]
