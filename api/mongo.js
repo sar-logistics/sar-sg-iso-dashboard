@@ -7,7 +7,8 @@
 //   POST /api/mongo  { dataset: "invTrend" } -> Current Tank Inventory per day (counts by country and column)  (signed in)
 //   POST /api/mongo  { dataset: "invTrendDay", date: "YYYY-MM-DD" } -> that day's tanks per depot and column  (signed in)
 //   POST /api/mongo  { dataset: "finance" } -> open receivable / payable invoices with due dates (signed in)
-//   Role "finance" may only ask for me, finance and financeRemarks; role "mr" only me, mr, cleaning, sales and blMoves (Billing Details); everything else is refused (403 report_only).
+//   Role "finance" may only ask for me, finance and financeRemarks; role "mr" only me, mr, cleaning, sales and blMoves (Billing Details); role "ops" only me,
+//   sales (Detention & Demurrage lines only), deploy, tanks, mr, invTrend and invTrendDay; everything else is refused (403 report_only).
 //   POST /api/mongo  { dataset: "financeRemarks" } -> remarks per party (signed in)
 //   POST /api/mongo  { action: "saveFinanceRemark", side: "ar"|"ap", party, remark?, onAccount? } -> remarks  (admins;
 //                    onAccount: number = amount received / paid on account, null = clear and use SARFD's figure)
@@ -51,9 +52,14 @@ export class HttpError extends Error {
 // ---------------------------------------------------------------- sign-in
 
 // Roles limited to one report: they may only ask for these data sets (plus "me").
-const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr", "cleaning", "sales", "blMoves"] };   // M&R users also see Billing Details (Maintenance & Repair only, in the page)
+const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr", "cleaning", "sales", "blMoves"],   // M&R users also see Billing Details (Maintenance & Repair only, in the page)
+  ops: ["sales", "deploy", "tanks", "mr", "invTrend", "invTrendDay"] };
 // Role "billing": a viewer whose Billing Details shows only Detention & Demurrage, Lease Rent and Tank Rent (index.html; user, 11 Dec 2026)
 const normRole = (r) => (r === "admin" || r === "billing" || SINGLE_REPORT[r] ? r : "viewer");
+// Role "ops" (Admin Panel → Operations, user 15 Dec 2026): Current Tank Inventory Status, Tank Insights (Tank Deployment, Tank
+// Utilisation), M&R Operations → Inventory Details, and Performance → Billing Details with only the Detention & Demurrage basket (no other sales line leaves the server).
+const OPS_BASKET = /detention\s*&\s*demurrage/i;
+const REPORT_NAME = { finance: "Finance report", mr: "M&R Operations report", ops: "Operations reports" };
 const list = (v) => (v || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 /** admin: ADMIN_EMAILS or dashboardUsers role "admin"; finance / mr: dashboardUsers role "finance" (Finance report only)
@@ -1144,7 +1150,7 @@ async function saveFinanceRemark(body, user) {
 // ---------------------------------------------------------------- user management (admins)
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ROLES = ["admin", "finance", "mr", "billing", "viewer"];
+const ROLES = ["admin", "finance", "mr", "billing", "ops", "viewer"];
 
 function requireAdmin(user) {
   if (user.role !== "admin") throw new HttpError(403, "Only admins can do this", "admin_only");
@@ -1168,7 +1174,7 @@ async function saveUser(body, user) {
   const email = String(body.email || "").trim().toLowerCase();
   if (!EMAIL_RE.test(email)) throw new HttpError(400, "Enter a valid email address");
   const role = body.role ?? "viewer";
-  if (!ROLES.includes(role)) throw new HttpError(400, "Role must be admin, finance, mr, billing or viewer");
+  if (!ROLES.includes(role)) throw new HttpError(400, "Role must be admin, finance, mr, billing, ops or viewer");
   const disabled = !!body.disabled;
   const name = body.name === undefined ? undefined : String(body.name).trim().slice(0, 100);
   if (email === user.email && (role !== "admin" || disabled)) throw new HttpError(400, "You can't remove your own admin access");
@@ -1413,7 +1419,11 @@ export async function runRequest(body, user) {
   // Finance users see only the Finance report, M&R users only M&R Operations (user, 25 Nov 2026)
   const only = SINGLE_REPORT[user.role];
   if (only && !((body.dataset === "me" || only.includes(body.dataset)) && !body.action)) {
-    throw new HttpError(403, `Your access is limited to the ${user.role === "mr" ? "M&R Operations" : "Finance"} report`, "report_only");
+    throw new HttpError(403, `Your access is limited to the ${REPORT_NAME[user.role] || "Finance report"}`, "report_only");
+  }
+  if (body.dataset === "sales" && user.role === "ops") {
+    const data = await salesDataset();
+    return { ...data, lines: data.lines.filter((l) => OPS_BASKET.test(l.basket || "")) };
   }
   if (body.dataset === "sales") return salesDataset();
   if (body.dataset === "blMoves") return blMoves(body);

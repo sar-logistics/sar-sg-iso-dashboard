@@ -673,7 +673,7 @@
   .user-card-email { font-size: 12.5px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "JetBrains Mono", monospace; }
   .user-card-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .user-card-role { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
-  .role-admin { background: #FDE3DE; color: #C24A2E; } .role-finance { background: #E4EBFA; color: #1E3A8A; } .role-mr { background: #E6F4F5; color: #0E7C86; } .role-viewer { background: #E1F5EA; color: #1F8A4C; } .role-billing { background: #FDF1DC; color: #9A6203; } .role-off { background: var(--paper); color: var(--ink-soft); }
+  .role-admin { background: #FDE3DE; color: #C24A2E; } .role-finance { background: #E4EBFA; color: #1E3A8A; } .role-mr { background: #E6F4F5; color: #0E7C86; } .role-viewer { background: #E1F5EA; color: #1F8A4C; } .role-ops { background: #EEE8F8; color: #6B46A8; } .role-billing { background: #FDF1DC; color: #9A6203; } .role-off { background: var(--paper); color: var(--ink-soft); }
   .user-card-actions { display: flex; gap: 6px; flex-shrink: 0; }
   .user-card-icon-btn { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink-soft); }
   .user-card-icon-btn:hover { background: var(--paper); color: var(--ink); }
@@ -786,6 +786,10 @@
   /* M&R users: only M&R Operations and its sub-items */
   body.mr-only #sideNav > a:not([data-page="mr"]):not([data-page="sales"]), body.mr-only #perfSub a:not([data-detail="billing"]) { display: none !important; }
   body.finance-only #insSub, body.mr-only #insSub { display: none !important; }
+  /* Operations users (user, 15 Dec 2026): Performance → Billing Details (Detention & Demurrage only), Current Tank Inventory Status, Tank Insights, M&R → Inventory Details */
+  body.ops-only #sideNav > a[data-page="fin"], body.ops-only #sideNav > a[data-page="quo"],
+  body.ops-only #perfSub a:not([data-detail="billing"]), body.ops-only #mrNavSub a:not([data-sec="mrDetailsCard"]) { display: none !important; }
+  body.ops-only #kpis { grid-template-columns: minmax(0, 340px); }
   #tuTable tr.tu-sec td { font-weight: 700; color: var(--ink); border-top: 2px solid var(--line); }
   .mr-depot tr.dpc td { font-weight: 700; background: #F0F4FF; }
   .mr-pivot tr.pgt td, .mr-depot tr.pgt td { background: var(--grand); font-weight: 700; font-family: "JetBrains Mono", monospace; border-bottom: 2px solid #C7DAF3; }
@@ -1497,7 +1501,7 @@ function crmBase(){
       <label class="modal-field"><span>Full Name <span class="required-star">*</span></span><input type="text" id="umName" placeholder="e.g. Rahul Sharma" maxlength="100" required></label>
       <label class="modal-field"><span>Email <span class="required-star">*</span></span><input type="email" id="umEmail" placeholder="rahul@sarlogisolutions.com" required></label>
       <label class="modal-field"><span>Role <span class="required-star">*</span></span>
-        <select id="umRole" required><option value="">Select a role</option><option value="admin">Admin</option><option value="finance">Finance (Finance report only)</option><option value="mr">M&amp;R Operations (M&amp;R report only)</option><option value="billing">Billing (Viewer; Billing Details shows D&amp;D, Lease Rent and Tank Rent only)</option><option value="viewer">Viewer</option></select></label>
+        <select id="umRole" required><option value="">Select a role</option><option value="admin">Admin</option><option value="finance">Finance (Finance report only)</option><option value="mr">M&amp;R Operations (M&amp;R report only)</option><option value="billing">Billing (Viewer; Billing Details shows D&amp;D, Lease Rent and Tank Rent only)</option><option value="ops">Operations (Tank Inventory, Tank Insights, Inventory Details, D&amp;D Billing Details)</option><option value="viewer">Viewer</option></select></label>
       <label class="modal-field" id="umStatusWrap"><span>Status</span>
         <select id="umStatus"><option value="active">Active</option><option value="disabled">Disabled (can't sign in)</option></select></label>
       <div class="modal-error hidden" id="umError"></div>
@@ -1519,7 +1523,7 @@ function crmBase(){
     </div>
     <p class="import-modal-hint">Expected columns: <b>Name</b>, <b>Email</b>, and optionally <b>Role</b> (Admin or Viewer). Column names are matched loosely (not case-sensitive).</p>
     <label class="modal-field"><span>Default Role <span style="text-transform:none;font-weight:400">(used for any row without its own Role)</span></span>
-      <select id="importDefaultRole"><option value="viewer">Viewer</option><option value="admin">Admin</option><option value="finance">Finance</option><option value="mr">M&amp;R Operations</option><option value="billing">Billing</option><option value="">None — require a Role column</option></select></label>
+      <select id="importDefaultRole"><option value="viewer">Viewer</option><option value="admin">Admin</option><option value="finance">Finance</option><option value="mr">M&amp;R Operations</option><option value="billing">Billing</option><option value="ops">Operations</option><option value="">None — require a Role column</option></select></label>
     <div id="importSummary"></div>
     <div class="import-preview-table-wrap">
       <table class="import-preview-table"><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody id="importBody"></tbody></table>
@@ -1977,7 +1981,7 @@ const ONLY_PAGE = { finance: "fin", mr: "mr" };
 const ALSO_PAGES = { mr: ["sales"] };
 const onlyPage = () => ONLY_PAGE[viewRole()];
 const isFinanceOnly = () => viewRole() === "finance";   // Finance users: no Performance data
-const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", billing: "Billing", viewer: "Viewer" };
+const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", billing: "Billing", ops: "Operations", viewer: "Viewer" };
 // Billing users (Admin Panel → Billing) see every report like a viewer, but Billing Details (table, charts, invoice pop-ups,
 // Charges filter) shows only the Detention & Demurrage, Lease Rent and Tank Rent baskets, with the Total Revenue (the actual
 // total, every charge), Lease Revenue and Tank Rent cards (user, 11 Dec 2026)
@@ -1986,10 +1990,16 @@ const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", b
 const BILLING_LIMITS = {
   billing: { baskets: [/detention\s*&\s*demurrage/i, /lease\s*rent/i, /tank\s*rent/i], kpis: ["Lease Revenue", "Tank Rent"] },
   mr: { baskets: [/mainten?an?ce\s*&\s*repair|maintanance\s*&\s*repair/i], kpis: ["Maintenance & Repair"] },
+  ops: { baskets: [/detention\s*&\s*demurrage/i], kpis: ["Detention & Demurrage"] },   // also for an admin's "View as" preview
 };
 const billingLimit = () => (state.detail === "billing" ? BILLING_LIMITS[viewRole()] : null);
 const billingLimited = () => !!billingLimit();
 const billingOk = (l) => { const b = billingLimit(); return !b || b.baskets.some((re) => re.test(l.basket || "")); };
+// Operations users (Admin Panel → Operations, user 15 Dec 2026) see Performance → Billing Details with only the Detention &
+// Demurrage basket (the server sends no other line), Current Tank Inventory Status, Tank Insights (Tank Deployment, Tank Utilisation) and M&R Operations →
+// Inventory Details. The server refuses them every other data set.
+const isOps = () => viewRole() === "ops";
+const OPS_PAGES = ["sales", "inv", "dep", "tu", "mr"];
 // The page is kept in memory, so the address bar keeps the page's own path with no #sales / #admin / ?…
 // (the path, not "/": opened through the Hub that is /dashboards/<slug>/, and "/" would be the Hub's home).
 let currentPage = "sales";   // after sign-in Performance (Billing Details) opens first
@@ -2000,6 +2010,7 @@ function route(next) {
   if ((page === "admin" || page === "usage" || page === "log") && !isAdmin()) page = "sales";
   if (onlyPage() && !(ALSO_PAGES[viewRole()] || []).includes(page)) page = currentPage = onlyPage();
   if (page === "sales" && ALSO_PAGES[viewRole()]) state.detail = "billing";   // Billing Details only
+  if (isOps()) { if (!OPS_PAGES.includes(page)) page = currentPage = "sales"; if (page === "sales") state.detail = "billing"; if (page === "mr") mrSec = "mrDetailsCard"; }
   for (const a of document.querySelectorAll(".side nav a:not(.sub)")) {
     if (a.dataset.pages ? a.dataset.pages.split(",").includes(page) : a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
@@ -2080,7 +2091,7 @@ function toggleSub(el) {
   markPerfSub();
 }
 function openMrSection(id) {
-  if (!MR_SEC_BOX[id]) id = "mrDetailsCard";
+  if (!MR_SEC_BOX[id] || isOps()) id = "mrDetailsCard";   // Operations users: Inventory Details only
   if (id === "mrDetailsCard") mr.mode = "table";   // Inventory Details always opens in Table view (user, 24 Nov)
   for (const [sec, box] of Object.entries(MR_SEC_BOX)) $(box).classList.toggle("hidden", sec !== id);
   if (id === "mrDetailsCard" && mr.data) renderInventory();   // the chart needs a visible box
@@ -2108,6 +2119,7 @@ function showUser(me) {
   $("adminNav").classList.toggle("hidden", me.role !== "admin");
   document.body.classList.toggle("finance-only", me.role === "finance");
   document.body.classList.toggle("mr-only", me.role === "mr");
+  document.body.classList.toggle("ops-only", me.role === "ops");
   if (me.role === "mr") { mrOpen = true; perfOpen = true; currentPage = "mr"; }   // opens on M&R Operations; Billing Details under Performance
   const name = me.name || me.email;
   $("who").textContent = `${name} · ${ROLE_LABEL[me.role] || me.role}`;
@@ -2123,6 +2135,7 @@ function setViewAs(u) {
   $("adminHead").classList.toggle("hidden", !admin); $("adminNav").classList.toggle("hidden", !admin);
   document.body.classList.toggle("finance-only", r === "finance");
   document.body.classList.toggle("mr-only", r === "mr");
+  document.body.classList.toggle("ops-only", r === "ops");
   $("viewAsBar").hidden = !u;
   if (u) $("viewAsText").innerHTML = `Viewing as <b>${esc(state.viewAs.name)}</b> (${esc(ROLE_LABEL[r] || r)})`;
   const name = state.me.name || state.me.email;
@@ -2245,6 +2258,7 @@ const allChargesOn = () => allCharges().every((c) => state.charges.has(c));
 const g = () => granularity(state.view, state.from, state.to);
 
 function render() {
+  if (isOps()) state.detail = "billing";   // Operations users: Billing Details only
   markPerfSub();
   const blank = !state.detail;
   $("perfBlank").classList.toggle("hidden", !blank);
@@ -2258,7 +2272,8 @@ function render() {
   // cards (user, 2 Dec 2026): Detention & Demurrage, Tank Rent and Maintenance & Repair are baskets of the charge mapping sheet
   // (replacing the Detention / EXIM / M&R category cards); Lease Revenue stays the Lease category
   const bsum = (re) => lines.reduce((a, l) => a + (re.test(l.basket || "") ? l.amount : 0), 0);
-  const cards = [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !billingLimited() || billingLimit().kpis.includes(label)).map(([label, sel]) => [label, sel])];
+  const cards = isOps() ? KPI_CARDS.filter(([label]) => label === "Detention & Demurrage")   // Operations users: their one basket (Total Revenue would be D&D only)
+    : [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !billingLimited() || billingLimit().kpis.includes(label)).map(([label, sel]) => [label, sel])];
   $("kpis").innerHTML = cards.map(([label, sel]) => {
     const cat = sel?.cat, v = !sel ? kAll.total : cat ? k.byCat[cat] : bsum(sel.re);
     return `<button class="kpi" data-cat="${esc(cat || "")}" data-basket="${esc(sel?.basket || "")}" data-label="${esc(label)}" title="${esc(money(v))}" style="border-top-color:${sel ? sel.color : "#1E3A8A"}">
@@ -4834,7 +4849,7 @@ function writeXlsx(file, sheets) {
 }
 
 // ============================================================ admin panel: users (layout follows the reference dashboard)
-const ROLE_GROUPS = [["admin", "Admin"], ["finance", "Finance"], ["mr", "M&R Operations"], ["billing", "Billing"], ["viewer", "Viewer"]];
+const ROLE_GROUPS = [["admin", "Admin"], ["finance", "Finance"], ["mr", "M&R Operations"], ["billing", "Billing"], ["ops", "Operations"], ["viewer", "Viewer"]];
 const AVATAR_COLORS = ["#2F6FB0", "#0EA6A6", "#1F9D5A", "#C99A3B", "#D6534A", "#7B5EA7", "#173A66"];
 const avatarColor = (s) => { let h = 0; for (const ch of s || "") h = (h * 31 + ch.charCodeAt(0)) % 997; return AVATAR_COLORS[h % AVATAR_COLORS.length]; };
 const initials = (s) => { const p = (s || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean); return ((p[0]?.[0] || "?") + (p[1]?.[0] || "")).toUpperCase(); };
@@ -5064,7 +5079,8 @@ const IMPORT_ALIASES = { name: ["name", "fullname", "employeename"], email: ["em
 function mapImportRow(raw) {
   const entries = Object.keys(raw).map((k) => [normKey(k), raw[k]]);
   const get = (f) => { for (const a of IMPORT_ALIASES[f]) { const hit = entries.find(([k]) => k === a); if (hit) return String(hit[1] ?? "").trim(); } return ""; };
-  return { name: get("name"), email: get("email").toLowerCase(), role: get("role").toLowerCase() };
+  const role = get("role").toLowerCase();
+  return { name: get("name"), email: get("email").toLowerCase(), role: role === "operations" ? "ops" : role };
 }
 $("importBtn").onclick = () => $("importFile").click();
 $("importFile").onchange = (e) => {
