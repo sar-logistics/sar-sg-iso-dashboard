@@ -1429,7 +1429,15 @@ export async function runRequest(body, user) {
   }
   if (body.dataset === "sales" && user.role === "ops") {
     const data = await salesDataset();
-    return { ...data, lines: data.lines.filter((l) => OPS_BASKET.test(l.basket || "")) };
+    // Total Revenue card (user, 15 Dec 2026): every charge's revenue as one total per day ([amount, credit-note amount]),
+    // with no charge, customer or invoice detail
+    const revByDay = {};
+    for (const l of data.lines) {
+      const t = (revByDay[l.date] ||= [0, 0]);
+      t[0] += l.amount; if (l.docType === "Credit Note") t[1] += l.amount;
+    }
+    for (const t of Object.values(revByDay)) { t[0] = Math.round(t[0] * 100) / 100; t[1] = Math.round(t[1] * 100) / 100; }
+    return { ...data, lines: data.lines.filter((l) => OPS_BASKET.test(l.basket || "")), revByDay };
   }
   if (body.dataset === "sales") return salesDataset();
   if (body.dataset === "blMoves") return blMoves(body);
