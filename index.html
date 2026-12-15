@@ -4248,7 +4248,7 @@ function tuDetailExport(d) {
 // Open receivable / payable invoices (same as the Syscon "Invoice Outstanding" report) by party and age.
 // Age = days past the due date as of today: Not Due (due date today or later), < 30, 30–60, 60–90, > 90 days.
 const FIN_AGES = [["nd", "Not Due"], ["d0", "< 30 days"], ["d30", "30–60 days"], ["d60", "60–90 days"], ["d90", "> 90 days"]];
-const FIN_SIDES = { ar: { title: "Accounts Receivable", table: "Outstanding Amount", party: "Customer" }, ap: { title: "Accounts Payable", table: "Payable Amount", party: "Vendor" },
+const FIN_SIDES = { ar: { title: "Accounts Receivable", table: "Outstanding Amount", party: "Customer" }, ap: { title: "Accounts Payable", table: "Payable Amount", party: "Customer" },
   net: { title: "Net Off", table: "Net Off by Party", party: "Party" } };
 const fin = { data: null, remarks: new Map(), side: store.get("sar.finSide", "ar"), co: "global", from: "", to: "", months: [], q: "", drill: null, drillQ: "", editing: null, editingAcc: null };
 // Finance tables show whole dollars; the Excel exports keep cents.
@@ -4268,7 +4268,7 @@ const FIN_INTERCO = new Set(["SAR Logisolutions USA LLC", "SAR Transport Systems
 // Intercompany for payables only: a normal customer in Accounts Receivable (user, 2 Dec 2026)
 const FIN_INTERCO_AP_ONLY = new Set(["QUEENTAINER CO. LTD."]);
 const finIsIc = (party) => { const k = (party || "").trim().toUpperCase(); return FIN_INTERCO.has(k) && !(fin.side === "ar" && FIN_INTERCO_AP_ONLY.has(k)); };
-const FIN_GROUP_LABELS = { ar: { cu: "Customers", ic: "Intercompany Customers" }, ap: { cu: "Vendors", ic: "Intercompany Vendors" }, net: { cu: "Customers / Vendors", ic: "Intercompany" } };
+const FIN_GROUP_LABELS = { ar: { cu: "Customers", ic: "Intercompany Customers" }, ap: { cu: "Customers", ic: "Intercompany Customers" }, net: { cu: "Customers / Vendors", ic: "Intercompany" } };   // Payable says Customers too (user, 15 Dec 2026)
 const finGroups = () => [["cu", FIN_GROUP_LABELS[fin.side].cu], ["ic", FIN_GROUP_LABELS[fin.side].ic]];   // Intercompany last (user, 2 Dec 2026)
 const finGrpLabel = (g) => FIN_GROUP_LABELS[fin.side][g];
 const finGrpOpen = new Set();   // "side|group" expanded with the + button (collapsed by default)
@@ -4408,7 +4408,7 @@ function finArTable(rows, sum) {
       + (gOpen ? rs.map((r) => `<tr class="fin-ic"><td class="txt party" title="${esc(r.party)}">${esc(r.party)}</td>${cells(r, r.party)}</tr>`).join("") : "");
   }).join("");
   const tot = { ...sum, accSigned: sum.acc };
-  return head + `<tbody><tr class="fgt"><td class="txt"><b>Grand Total</b> <span class="cnt">· ${n0(rows.length)} ${fin.side === "ap" ? "vendors" : "customers"}</span></td>${cells(tot, "", null, true)}</tr>${body}</tbody>`;
+  return head + `<tbody><tr class="fgt"><td class="txt"><b>Grand Total</b> <span class="cnt">· ${n0(rows.length)} customers</span></td>${cells(tot, "", null, true)}</tr>${body}</tbody>`;
 }
 // ---- Net Off (user, 15 Dec 2026): per party, Accounts Receivable Net Outstanding less Accounts Payable Net Outstanding.
 // Payables keep their Accounts Payable sign (negative), so Net Off = AR Net + AP Net = what the party owes us less what we owe it.
