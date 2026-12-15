@@ -560,7 +560,7 @@
 
   /* ---------- finance recovery ---------- */
   #finPage { align-content: start; }
-  .kpis.fin-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpis.fin-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .fin-table th, .fin-table td { white-space: nowrap; padding: 8px 8px; text-align: right; }
   .fin-table td { font-size: 12px; }
   .fin-table thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
@@ -611,7 +611,7 @@
   .rem-edit { border: 0; background: none; padding: 0 0 0 6px; color: var(--ink-faint); cursor: pointer; vertical-align: -2px; }
   .rem-edit:hover { color: var(--accent); }
   .rem-input { width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 6px; font: inherit; font-size: 12px; }
-  @media (max-width: 1200px) { .kpis.fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1200px) { .kpis.fin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .kpis.fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
   /* ---------- usage analytics (matches the reference dashboard) ---------- */
@@ -4261,7 +4261,7 @@ const finGroupOf = (party) => (finIsIc(party) ? "ic" : "cu");
 async function loadFin() {
   $("finErr").classList.add("hidden");
   $("refreshBtn").disabled = true;
-  if (!fin.data) { $("finKpis").innerHTML = '<div class="skel"></div>'.repeat(4); $("finSub").textContent = "Loading outstanding invoices…"; }
+  if (!fin.data) { $("finKpis").innerHTML = '<div class="skel"></div>'.repeat(5); $("finSub").textContent = "Loading outstanding invoices…"; }
   try {
     const { results } = await api("/api/mongo-batch", { requests: [{ dataset: "finance" }, { dataset: "financeRemarks" }] });
     for (const r of results) if (!r.ok) throw new Error(r.error);
@@ -4332,10 +4332,11 @@ function renderFin() {
   const cnt = {}; for (const d of docs) cnt[finAge(d)] = (cnt[finAge(d)] || 0) + 1;
   const card = (label, value, note, color, attr = "") => `<button class="kpi" ${attr} style="border-top-color:${color}"><div class="lbl">${label}</div><div class="val">${moneyCr(value)}</div><div class="note muted">${note}</div></button>`;
   const pctOf = (v) => (sum.total ? ` · ${(v / sum.total * 100).toFixed(0)}%` : "");
-  // 4 KPIs, same as the table columns (user, 15 Dec 2026): Net Outstanding = Outstanding Due + Not Due + On Account
+  // 5 KPIs (user, 15 Dec 2026; > 90 Days added): Net Outstanding = Outstanding Due + Not Due + On Account
   const dueN = docs.length - (cnt.nd || 0), dueV = finDue(sum), accN = rows.filter((r) => r.acc).length;
   $("finKpis").innerHTML = card("Net Outstanding", sum.net, "Outstanding Due + Not Due + On Account", "#1E3A8A", 'data-kacc="1"')
     + card("Outstanding Due", dueV, `${n0(dueN)} invoices${pctOf(dueV)}`, "#B42318", 'data-age="due"')
+    + card("> 90 Days", sum.d90, `${n0(cnt.d90 || 0)} invoices${pctOf(sum.d90)} · over 90 days past due`, "#7A1C14", 'data-age="d90"')
     + card("Not Due", sum.nd, `${n0(cnt.nd || 0)} invoices${pctOf(sum.nd)}`, "#1F8A4C", 'data-age="nd"')
     + card("On Account", sum.acc, `${n0(accN)} ${accN === 1 ? "party" : "parties"} · ${fin.side === "ap" ? "paid" : "received"}, not knocked off`, "#C9A227", 'data-kacc="1"');
 
