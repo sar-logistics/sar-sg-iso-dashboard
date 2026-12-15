@@ -1371,6 +1371,7 @@ function crmBase(){
       <div><h2 id="finTableTitle">Outstanding Amount</h2><p class="sub" style="margin-bottom:0" id="finTableSub">By party and age — click a number for the invoices</p></div>
       <div class="tools" style="margin:0">
         <input class="search" id="finSearch" placeholder="Search party…">
+        <button class="btn" id="finExpand" aria-pressed="false">Expand all</button>
         <button class="btn" id="finXlsx">Export to Excel</button>
       </div>
     </div>
@@ -4272,6 +4273,9 @@ const FIN_GROUP_LABELS = { ar: { cu: "Customers", ic: "Intercompany Customers" }
 const finGroups = () => [["cu", FIN_GROUP_LABELS[fin.side].cu], ["ic", FIN_GROUP_LABELS[fin.side].ic]];   // Intercompany last (user, 2 Dec 2026)
 const finGrpLabel = (g) => FIN_GROUP_LABELS[fin.side][g];
 const finGrpOpen = new Set();   // "side|group" expanded with the + button (collapsed by default)
+// Expand all / Collapse all for the groups of the tab on show: AR, AP or Net Off (user, 15 Dec 2026)
+const finAllOpen = () => ["cu", "ic"].every((g) => finGrpOpen.has(fin.side + "|" + g));
+$("finExpand").onclick = () => { const open = !finAllOpen(); for (const g of ["cu", "ic"]) finGrpOpen[open ? "add" : "delete"](fin.side + "|" + g); renderFin(); };
 const finGroupOf = (party) => (finIsIc(party) ? "ic" : "cu");
 
 async function loadFin() {
@@ -4339,6 +4343,7 @@ function renderFin() {
   $("finTitle").textContent = S.title; $("finTableTitle").textContent = S.table;
   $("finSub").textContent = ""; $("finSub").title = "";   // no subtitle under the title (only "Loading…" while the data loads)
   $("finKpis").classList.toggle("k4", fin.side === "net");
+  { const all = finAllOpen(); $("finExpand").textContent = all ? "Collapse all" : "Expand all"; $("finExpand").setAttribute("aria-pressed", all); $("finExpand").title = all ? "Close every group" : "Open every group to show each party"; }
   if (fin.side === "net") return renderFinNet();
   $("finTableSub").textContent = "By party and age — click a number for the invoices";
   $("finFoot").innerHTML = `Ageing columns = open invoices (invoice amount less what has been knocked off against them), aged by days past the due date: Not Due (due date today or later), then 1–30 (< 30), 31–60, 61–90 and over 90 days. Due = all overdue brackets added up.${finShowAcc() ? ` <b>On Account</b> = ${fin.side === "ap" ? "payments" : "receipts and credit notes"} in SARFD not yet knocked off against an invoice (click it for the vouchers). <b>Net Outstanding</b> = Outstanding Due + Not Due + On Account.` : ""}${fin.side === "ap" ? " Payables are shown as negative amounts, as in Syscon." : ""}
