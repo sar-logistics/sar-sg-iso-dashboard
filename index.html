@@ -561,6 +561,7 @@
   /* ---------- finance recovery ---------- */
   #finPage { align-content: start; }
   .kpis.fin-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .kpis.fin-kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .fin-table th, .fin-table td { white-space: nowrap; padding: 8px 8px; text-align: right; }
   .fin-table td { font-size: 12px; }
   .fin-table thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
@@ -586,6 +587,7 @@
   .fin-ar th.band { top: 0; height: 30px; padding: 4px 8px; background: var(--thead); border-bottom: 1px solid var(--line); }
   .fin-ar th.band.ag { text-align: center; border-left: 1px solid #C7D3E6; }
   .fin-ar thead tr.cols th { top: 30px; padding: 10px 12px; font-size: 11px; letter-spacing: .3px; }
+  .fin-ar thead tr.cols.nob th { top: 0; }
   .fin-ar .age-tog { border: 1px solid #C7D3E6; background: #fff; border-radius: 999px; padding: 2px 10px; font: 700 10.5px "Plus Jakarta Sans", sans-serif; letter-spacing: .4px; color: var(--ink); cursor: pointer; }
   .fin-ar .age-tog:hover { background: #EEF2FA; }
   .fin-ar th.c-net { background: #E4EBFA; color: #1E3A8A; box-shadow: inset 0 -2px 0 #1E3A8A; }
@@ -599,6 +601,8 @@
   .fin-ar td.c-due { border-left: 1px solid #E3E8F0; }
   .fin-ar td.c-nd { color: #1F7A45; }
   .fin-ar td.c-acc { color: #8A5A00; }
+  .fin-ar th.c-off { background: #DDF3EF; color: #0F766E; box-shadow: inset 0 -2px 0 #0F766E; }
+  .fin-ar td.c-off { color: #0F766E; font-weight: 700; background: #F3FBF9; }
   .fin-ar td .zero { color: #B8C0CC; }
   .fin-ar tr.fgt td { font-size: 13px; }
   .fin-ar tr.fgt td.txt b { text-transform: uppercase; letter-spacing: .03em; }
@@ -611,8 +615,8 @@
   .rem-edit { border: 0; background: none; padding: 0 0 0 6px; color: var(--ink-faint); cursor: pointer; vertical-align: -2px; }
   .rem-edit:hover { color: var(--accent); }
   .rem-input { width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 6px; font: inherit; font-size: 12px; }
-  @media (max-width: 1200px) { .kpis.fin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @media (max-width: 640px) { .kpis.fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1200px) { .kpis.fin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpis.fin-kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .kpis.fin-kpis, .kpis.fin-kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
   /* ---------- usage analytics (matches the reference dashboard) ---------- */
   .ua-actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -948,7 +952,7 @@ function crmBase(){
       <label class="f">From <select id="finFrom" aria-label="Invoices from month"></select></label>
       <label class="f">To <select id="finTo" aria-label="Invoices to month"></select></label>
       <div class="view-toggle" id="finTabs" role="group" aria-label="Finance report">
-        <button data-side="ar">Accounts Receivable</button><button data-side="ap">Accounts Payable</button>
+        <button data-side="ar">Accounts Receivable</button><button data-side="ap">Accounts Payable</button><button data-side="net">Net Off</button>
       </div>
     </div>
   </div>
@@ -4233,7 +4237,8 @@ function tuDetailExport(d) {
 // Open receivable / payable invoices (same as the Syscon "Invoice Outstanding" report) by party and age.
 // Age = days past the due date as of today: Not Due (due date today or later), < 30, 30–60, 60–90, > 90 days.
 const FIN_AGES = [["nd", "Not Due"], ["d0", "< 30 days"], ["d30", "30–60 days"], ["d60", "60–90 days"], ["d90", "> 90 days"]];
-const FIN_SIDES = { ar: { title: "Accounts Receivable", table: "Outstanding Amount", party: "Customer" }, ap: { title: "Accounts Payable", table: "Payable Amount", party: "Vendor" } };
+const FIN_SIDES = { ar: { title: "Accounts Receivable", table: "Outstanding Amount", party: "Customer" }, ap: { title: "Accounts Payable", table: "Payable Amount", party: "Vendor" },
+  net: { title: "Net Off", table: "Net Off by Party", party: "Party" } };
 const fin = { data: null, remarks: new Map(), side: store.get("sar.finSide", "ar"), co: "global", from: "", to: "", months: [], q: "", drill: null, drillQ: "", editing: null, editingAcc: null };
 // Finance tables show whole dollars; the Excel exports keep cents.
 const usd2 = (v) => (Math.round(v) < 0 ? "−" : "") + "$" + Math.abs(Math.round(v)).toLocaleString("en-US");
@@ -4252,7 +4257,7 @@ const FIN_INTERCO = new Set(["SAR Logisolutions USA LLC", "SAR Transport Systems
 // Intercompany for payables only: a normal customer in Accounts Receivable (user, 2 Dec 2026)
 const FIN_INTERCO_AP_ONLY = new Set(["QUEENTAINER CO. LTD."]);
 const finIsIc = (party) => { const k = (party || "").trim().toUpperCase(); return FIN_INTERCO.has(k) && !(fin.side === "ar" && FIN_INTERCO_AP_ONLY.has(k)); };
-const FIN_GROUP_LABELS = { ar: { cu: "Customers", ic: "Intercompany Customers" }, ap: { cu: "Vendors", ic: "Intercompany Vendors" } };
+const FIN_GROUP_LABELS = { ar: { cu: "Customers", ic: "Intercompany Customers" }, ap: { cu: "Vendors", ic: "Intercompany Vendors" }, net: { cu: "Customers / Vendors", ic: "Intercompany" } };
 const finGroups = () => [["cu", FIN_GROUP_LABELS[fin.side].cu], ["ic", FIN_GROUP_LABELS[fin.side].ic]];   // Intercompany last (user, 2 Dec 2026)
 const finGrpLabel = (g) => FIN_GROUP_LABELS[fin.side][g];
 const finGrpOpen = new Set();   // "side|group" expanded with the + button (collapsed by default)
@@ -4322,6 +4327,9 @@ function renderFin() {
   for (const b of $("finTabs").children) b.setAttribute("aria-pressed", b.dataset.side === fin.side);
   $("finTitle").textContent = S.title; $("finTableTitle").textContent = S.table;
   $("finSub").textContent = ""; $("finSub").title = "";   // no subtitle under the title (only "Loading…" while the data loads)
+  $("finKpis").classList.toggle("k4", fin.side === "net");
+  if (fin.side === "net") return renderFinNet();
+  $("finTableSub").textContent = "By party and age — click a number for the invoices";
   $("finFoot").innerHTML = `Ageing columns = open invoices (invoice amount less what has been knocked off against them), aged by days past the due date: Not Due (due date today or later), then 1–30 (< 30), 31–60, 61–90 and over 90 days. Due = all overdue brackets added up.${finShowAcc() ? ` <b>On Account</b> = ${fin.side === "ap" ? "payments" : "receipts and credit notes"} in SARFD not yet knocked off against an invoice (click it for the vouchers). <b>Net Outstanding</b> = Outstanding Due + Not Due + On Account.` : ""}${fin.side === "ap" ? " Payables are shown as negative amounts, as in Syscon." : ""}
     From / To pick open invoices by invoice date.`;
 
@@ -4391,6 +4399,58 @@ function finArTable(rows, sum) {
   const tot = { ...sum, accSigned: sum.acc };
   return head + `<tbody><tr class="fgt"><td class="txt"><b>Grand Total</b> <span class="cnt">· ${n0(rows.length)} ${fin.side === "ap" ? "vendors" : "customers"}</span></td>${cells(tot, "", null, true)}</tr>${body}</tbody>`;
 }
+// ---- Net Off (user, 15 Dec 2026): per party, Accounts Receivable Net Outstanding less Accounts Payable Net Outstanding.
+// Payables keep their Accounts Payable sign (negative), so Net Off = AR Net + AP Net = what the party owes us less what we owe it.
+// Parties are matched on name (case, spaces and a trailing "-Cr" / "-Dr" ignored); the Company and From / To filters and the search apply to both sides.
+function finNetRows() {
+  const keep = fin.side, by = new Map();
+  try {
+    for (const s of ["ar", "ap"]) {
+      fin.side = s;
+      for (const r of finRows()) {
+        const k = r.party.replace(/[\s\-–]*\(?\b(cr|dr)\b\.?\)?\s*$/i, "").trim().replace(/\s+/g, " ").toUpperCase();   // vendor ledgers end in "-Cr."
+        let o = by.get(k); if (!o) by.set(k, o = { party: r.party, ar: 0, ap: 0, inAr: false, inAp: false, arName: "", apName: "" });
+        o[s] += r.net; o[s === "ar" ? "inAr" : "inAp"] = true; o[s + "Name"] = r.party;
+        if (s === "ar") o.party = r.party;   // show the customer name when the party is on both sides
+      }
+    }
+  } finally { fin.side = keep; }
+  return [...by.values()].map((o) => ({ ...o, net: o.ar + o.ap })).filter((o) => Math.abs(o.ar) >= 0.005 || Math.abs(o.ap) >= 0.005);
+}
+function finGo(side, q) {
+  fin.side = side; store.set("sar.finSide", side); fin.editing = null; fin.editingAcc = null;
+  fin.q = q; $("finSearch").value = q;
+  if (q) finGrpOpen.add(side + "|" + finGroupOf(q));
+  renderFin();
+}
+function renderFinNet() {
+  $("finTableSub").textContent = "Receivable less Payable, by party — click an amount to open that party on its tab";
+  $("finFoot").innerHTML = `<b>Net Off</b> = Accounts Receivable Net Outstanding − Accounts Payable Net Outstanding, party by party. Each Net Outstanding is the one on its own tab (Outstanding Due + Not Due + On Account).
+    Payables are shown as negative amounts, as on the Accounts Payable tab, so Net Off is the two columns added up: a positive Net Off means the party owes us more than we owe it, a negative one (in brackets) means we owe it more.
+    Parties are matched by name (a vendor's "-Cr" ending is ignored). Company, From / To and the search apply to both sides.`;
+  const rows = finNetRows();
+  const sum = rows.reduce((t, r) => (t.ar += r.ar, t.ap += r.ap, t.net += r.net, t), { ar: 0, ap: 0, net: 0 });
+  const both = rows.filter((r) => r.inAr && r.inAp).length;
+  const card = (label, value, note, color, attr = "") => `<button class="kpi" ${attr} style="border-top-color:${color}"><div class="lbl">${label}</div><div class="val">${typeof value === "string" ? value : moneyCr(value)}</div><div class="note muted">${note}</div></button>`;
+  $("finKpis").innerHTML = card("Receivable Net Outstanding", sum.ar, "Accounts Receivable · Net Outstanding", "#1E3A8A", 'data-go="ar"')
+    + card("Payable Net Outstanding", sum.ap, "Accounts Payable · Net Outstanding", "#B42318", 'data-go="ap"')
+    + card("Net Off", sum.net, "Receivable − Payable", "#0F766E")
+    + card("Parties on Both Sides", n0(both), `of ${n0(rows.length)} parties, both customer and vendor`, "#C9A227");
+  const T = $("finTable"); T.classList.add("fin-ar");
+  const head = `<thead><tr class="cols nob"><th class="txt">Party</th><th class="c-net">Receivable Net Outstanding</th><th class="c-due">Payable Net Outstanding</th><th class="c-off">Net Off</th></tr></thead>`;
+  if (!rows.length) { T.innerHTML = head + '<tbody><tr><td colspan="4" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr></tbody>'; return; }
+  const num = (v, cls, go) => `<td class="${cls}">${Math.abs(v) >= 0.5 && go ? `<button class="num" ${go}>${finP(v)}</button>` : finP(v)}</td>`;
+  const cells = (r, row) => num(r.ar, "c-net", row !== undefined ? `data-go="ar" data-q="${esc(row?.arName || "")}"` : "") + num(r.ap, "c-due", row !== undefined ? `data-go="ap" data-q="${esc(row?.apName || "")}"` : "") + num(r.net, "c-off");
+  const byNet = (a, b) => Math.abs(b.net) - Math.abs(a.net) || a.party.localeCompare(b.party);
+  const body = finGroups().map(([g, label]) => {
+    const rs = rows.filter((r) => finGroupOf(r.party) === g).sort(byNet); if (!rs.length) return "";
+    const st = rs.reduce((t, r) => (t.ar += r.ar, t.ap += r.ap, t.net += r.net, t), { ar: 0, ap: 0, net: 0 });
+    const gOpen = finGrpOpen.has("net|" + g);
+    return `<tr class="fgrp"><td class="txt"><button class="grp-caret" data-tog="${g}" aria-expanded="${gOpen}" title="${gOpen ? "Collapse" : "Expand"}">${gOpen ? "▾" : "▸"}</button>${label}<span class="cnt">${n0(rs.length)}</span></td>${cells(st)}</tr>`
+      + (gOpen ? rs.map((r) => `<tr class="fin-ic"><td class="txt party" title="${esc(r.party)}">${esc(r.party)}</td>${cells(r, r)}</tr>`).join("") : "");
+  }).join("");
+  T.innerHTML = head + `<tbody><tr class="fgt"><td class="txt"><b>Grand Total</b> <span class="cnt">· ${n0(rows.length)} parties</span></td>${cells(sum, null)}</tr>${body}</tbody>`;
+}
 async function saveFinNote(party, fields) {
   fin.editing = null; fin.editingAcc = null;   // first, so the input's blur doesn't save a second time
   try { setFinRemarks(await api("/api/mongo", { action: "saveFinanceRemark", side: fin.side, party, ...fields })); }
@@ -4401,6 +4461,7 @@ const saveRemark = (party, remark) => saveFinNote(party, { remark });
 const saveAcc = (party, raw) => saveFinNote(party, { onAccount: raw === "" ? null : Math.abs(Number(raw)) });
 $("finTable").onclick = (e) => {
   if (e.target.closest("[data-age-tog]")) { fin.ageOpen = !fin.ageOpen; return renderFin(); }
+  const go = e.target.closest("[data-go]"); if (go) return finGo(go.dataset.go, go.dataset.q || "");
   const tg = e.target.closest("[data-tog]"); if (tg) { const g = fin.side + "|" + tg.dataset.tog; finGrpOpen.has(g) ? finGrpOpen.delete(g) : finGrpOpen.add(g); return renderFin(); }
   const ed = e.target.closest("[data-edit]"); if (ed) { fin.editingAcc = null; fin.editing = ed.dataset.edit; return renderFin(); }
   const ea = e.target.closest("[data-edit-acc]"); if (ea) { fin.editing = null; fin.editingAcc = ea.dataset.editAcc; return renderFin(); }
@@ -4431,12 +4492,20 @@ $("finTable").addEventListener("focusout", (e) => {
 });
 $("finKpis").onclick = (e) => {
   const k = e.target.closest(".kpi"); if (!k) return;
+  if (k.dataset.go) return finGo(k.dataset.go, "");
   if (k.dataset.kacc) return openAccDetail(null);
   if (k.dataset.age == null) return;
   const age = k.dataset.age;
   openFinDocs(`${FIN_SIDES[fin.side].title} › ${finAgeLabel(age)}`, (d) => finAgeIs(d, age));
 };
 $("finXlsx").onclick = () => {
+  if (fin.side === "net") {
+    const rs = finNetRows().sort((a, b) => (finGroupOf(a.party) === "ic" ? 1 : 0) - (finGroupOf(b.party) === "ic" ? 1 : 0) || Math.abs(b.net) - Math.abs(a.net));
+    const out = rs.map((r) => ({ Category: finGrpLabel(finGroupOf(r.party)), Party: r.party, "Receivable Net Outstanding": +r.ar.toFixed(2), "Payable Net Outstanding": +r.ap.toFixed(2), "Net Off": +r.net.toFixed(2) }));
+    const t = (k) => +rs.reduce((s, r) => s + r[k], 0).toFixed(2);
+    out.push({ Category: "", Party: "Grand Total", "Receivable Net Outstanding": t("ar"), "Payable Net Outstanding": t("ap"), "Net Off": t("net") });
+    return writeXlsx(`SAR_Net_Off_${todayIso()}.xlsx`, [["Net Off", out, [24, 44, 22, 22, 18]]]);
+  }
   const S = FIN_SIDES[fin.side], rows = finRows();
   const ar = true, cat = (p) => ({ Category: finGrpLabel(finGroupOf(p)) });   // both sides carry the category
   rows.sort((a, b) => (finGroupOf(a.party) === "ic" ? 1 : 0) - (finGroupOf(b.party) === "ic" ? 1 : 0));
