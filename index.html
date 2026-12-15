@@ -789,7 +789,8 @@
   /* Operations users (user, 15 Dec 2026): Performance → Billing Details (Detention & Demurrage only), Current Tank Inventory Status, Tank Insights, M&R → Inventory Details */
   body.ops-only #sideNav > a[data-page="fin"], body.ops-only #sideNav > a[data-page="quo"],
   body.ops-only #perfSub a:not([data-detail="billing"]), body.ops-only #mrNavSub a:not([data-sec="mrDetailsCard"]) { display: none !important; }
-  body.ops-only #kpis { grid-template-columns: minmax(0, 340px); }
+  body.ops-only #kpis { grid-template-columns: repeat(2, minmax(0, 340px)); }
+  body.ops-only #kpis .kpi:not([data-label="Detention & Demurrage"]) { cursor: default; }
   #tuTable tr.tu-sec td { font-weight: 700; color: var(--ink); border-top: 2px solid var(--line); }
   .mr-depot tr.dpc td { font-weight: 700; background: #F0F4FF; }
   .mr-pivot tr.pgt td, .mr-depot tr.pgt td { background: var(--grand); font-weight: 700; font-family: "JetBrains Mono", monospace; border-bottom: 2px solid #C7DAF3; }
@@ -2180,7 +2181,7 @@ async function loadData(withUser) {
     // the Charges filter opens on every charge (the "Default" button still picks the 5 main ones); a refresh keeps
     // the selection, and "all" stays all even when new charges arrive
     const wasAll = !state.lines.length || allChargesOn();
-    state.lines = sales.data.lines; state.lastSync = sales.data.lastSync; state.blTanks = sales.data.blTanks || {}; state.blLoaded = sales.data.blLoaded || {};
+    state.lines = sales.data.lines; state.revByDay = sales.data.revByDay || null; state.lastSync = sales.data.lastSync; state.blTanks = sales.data.blTanks || {}; state.blLoaded = sales.data.blLoaded || {};
     if (wasAll) state.charges = new Set(allCharges());
     $("dataError").classList.add("hidden");
     showSynced();
@@ -2253,6 +2254,13 @@ function renderFilters() {
 // The Charges filter applies to the whole Performance page (KPIs, charts, all three tables).
 const inPeriodRaw = () => state.lines.filter((l) => l.date >= state.from && l.date <= state.to);   // every line, even for Billing users
 const inPeriodAll = () => inPeriodRaw().filter(billingOk);
+// Operations users: the server sends only Detention & Demurrage lines, plus revenue per day for every charge (revByDay) for the
+// Total Revenue card (user, 15 Dec 2026)
+function opsRevTotal() {
+  let total = 0, credit = 0;
+  for (const [d, [a, c]] of Object.entries(state.revByDay || {})) if (d >= state.from && d <= state.to) { total += a; credit += c; }
+  return { total, credit, gross: total - credit, byCat: {} };
+}
 const inPeriod = () => inPeriodAll().filter((l) => state.charges.has(l.charge));
 const allChargesOn = () => allCharges().every((c) => state.charges.has(c));
 const g = () => granularity(state.view, state.from, state.to);
@@ -2267,19 +2275,18 @@ function render() {
   if (blank) { $("chartView").classList.add("hidden"); $("tableView").classList.add("hidden"); return; }
   renderFilters();
   renderChargeFilter();
-  const lines = inPeriod(), k = kpis(lines), kAll = kpis(inPeriodRaw());   // Total Revenue card always covers every charge (Billing users too: the actual total)
+  const lines = inPeriod(), k = kpis(lines), kAll = isOps() && state.revByDay ? opsRevTotal() : kpis(inPeriodRaw());   // Total Revenue card always covers every charge (Billing / Operations users too: the actual total)
 
   // cards (user, 2 Dec 2026): Detention & Demurrage, Tank Rent and Maintenance & Repair are baskets of the charge mapping sheet
   // (replacing the Detention / EXIM / M&R category cards); Lease Revenue stays the Lease category
   const bsum = (re) => lines.reduce((a, l) => a + (re.test(l.basket || "") ? l.amount : 0), 0);
-  const cards = isOps() ? KPI_CARDS.filter(([label]) => label === "Detention & Demurrage")   // Operations users: their one basket (Total Revenue would be D&D only)
-    : [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !billingLimited() || billingLimit().kpis.includes(label)).map(([label, sel]) => [label, sel])];
+  const cards = [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !billingLimited() || billingLimit().kpis.includes(label)).map(([label, sel]) => [label, sel])];   // Operations: Total Revenue + Detention & Demurrage (BILLING_LIMITS.ops)
   $("kpis").innerHTML = cards.map(([label, sel]) => {
     const cat = sel?.cat, v = !sel ? kAll.total : cat ? k.byCat[cat] : bsum(sel.re);
     return `<button class="kpi" data-cat="${esc(cat || "")}" data-basket="${esc(sel?.basket || "")}" data-label="${esc(label)}" title="${esc(money(v))}" style="border-top-color:${sel ? sel.color : "#1E3A8A"}">
       <div class="lbl">${esc(label)}</div>
       <div class="val">${moneyCr(v)}</div>
-      ${sel ? "" : `<div class="note muted">${allChargesOn() ? "" : `Selected charges ${moneyCr(k.total)}<br>Other charges ${moneyCr(kAll.total - k.total)}<br>`}Gross ${moneyCr(kAll.gross)} · CN ${moneyCr(kAll.credit)}</div>`}</button>`;
+      ${sel ? "" : `<div class="note muted">${allChargesOn() || isOps() ? "" : `Selected charges ${moneyCr(k.total)}<br>Other charges ${moneyCr(kAll.total - k.total)}<br>`}Gross ${moneyCr(kAll.gross)} · CN ${moneyCr(kAll.credit)}</div>`}</button>`;
   }).join("");
 
   // Only the visible view is drawn (Chart.js can't size a hidden canvas).
@@ -2333,6 +2340,7 @@ $("kpis").onclick = (e) => {
   const b = e.target.closest(".kpi"); if (!b) return;
   const c = b.dataset.cat || undefined, bk = b.dataset.basket || undefined;
   if (bk) { const sel = KPI_CARDS.find(([, s]) => s.basket === bk)[1]; return openDrill({ title: b.dataset.label, basketRe: sel.re }); }
+  if (!c && isOps()) return;   // Operations users: Total Revenue is a total only (no invoice lines behind it)
   openDrill(c ? { title: b.dataset.label || catLabel(c), category: c } : { title: "Total Revenue — all charges", allCharges: true, unrestricted: true });
 };
 
