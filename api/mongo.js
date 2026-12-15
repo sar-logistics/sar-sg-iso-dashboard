@@ -1355,20 +1355,39 @@ async function eurUsd() {
     return null;
   }
 }
-const EUR_RE = /^(?:€|EUR)?\s*([\d.,]+)\s*(?:€|EUR)?$/i;
+// A cost still written in another currency in COST (USD) (e.g. "171.30€") is converted at the rate the sheet itself uses for that
+// currency: its RATE USED (per 1 USD) column on the rows already converted (e.g. EUR 0.9206, INR 92.54, AED 3.6725), user 15 Dec 2026.
+// Only if the sheet has no rate for euros is the ECB rate used; any other currency with no rate is shown as written.
+const CUR_SYM = { "€": "EUR", "₹": "INR", "£": "GBP", "¥": "CNY", RS: "INR", "RS.": "INR", EURO: "EUR", EUROS: "EUR" };
+const CUR_RE = /^(€|₹|£|¥|[A-Za-z]{2,5}\.?)?\s*([\d][\d,]*(?:\.\d+)?)\s*(€|₹|£|¥|[A-Za-z]{2,5}\.?)?$/;
+function costCurrency(c) {
+  const m = String(c || "").trim().match(CUR_RE); if (!m || (m[1] && m[3])) return null;
+  const t = (m[1] || m[3] || "").toUpperCase(); if (!t || t === "$" || t === "USD" || t === "US$") return null;
+  const cur = CUR_SYM[t] || (/^[A-Z]{3}$/.test(t) ? t : null);
+  return cur && cur !== "USD" ? { cur, amount: Number(m[2].replace(/,/g, "")) } : null;
+}
 async function cleaningDataset() {
   const db = await getDb();
-  const docs = await db.collection(CLEAN_COLL).find({}, { projection: { _id: 0, row: 1, product: 1, category: 1, casNo: 1, un: 1, class: 1, packingGroup: 1, depot: 1, location: 1, country: 1, cost: 1, loadedAt: 1 } })
+  const docs = await db.collection(CLEAN_COLL).find({}, { projection: { _id: 0, row: 1, product: 1, category: 1, casNo: 1, un: 1, class: 1, packingGroup: 1, depot: 1, location: 1, country: 1, cost: 1, origCurrency: 1, rateUsed: 1, loadedAt: 1 } })
     .sort({ row: 1 }).toArray();
   const loadedAt = docs.reduce((mx, d) => (d.loadedAt && +new Date(d.loadedAt) > mx ? +new Date(d.loadedAt) : mx), 0);
-  const isEur = (c) => /€|EUR/i.test(c || "") && EUR_RE.test(String(c).trim());
-  const eur = docs.some((d) => isEur(d.cost)) ? await eurUsd() : null;
-  const rows = docs.map(({ loadedAt: _, ...r }) => {
-    if (!eur || !isEur(r.cost)) return r;
-    const amount = Number(String(r.cost).trim().match(EUR_RE)[1].replace(/,/g, ""));
-    return { ...r, cost: (Math.round(amount * eur.rate * 100) / 100).toFixed(2), costEur: r.cost };
+  // the sheet's rate per currency: the one used most often on its converted rows
+  const seen = {};
+  for (const d of docs) {
+    const cur = s(d.origCurrency).toUpperCase(), rate = Number(s(d.rateUsed).replace(/,/g, ""));
+    if (/^[A-Z]{3}$/.test(cur) && cur !== "USD" && rate > 0) ((seen[cur] ||= {})[rate] = (seen[cur][rate] || 0) + 1);
+  }
+  const rates = Object.fromEntries(Object.entries(seen).map(([cur, m]) => [cur, { perUsd: Number(Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]), src: "sheet" }]));
+  const need = docs.map((d) => costCurrency(d.cost));
+  if (need.some((x) => x?.cur === "EUR") && !rates.EUR) {
+    const ecb = await eurUsd();
+    if (ecb) rates.EUR = { perUsd: Math.round(1e6 / ecb.rate) / 1e6, src: "ECB", date: ecb.date };
+  }
+  const rows = docs.map(({ loadedAt: _, origCurrency: __, rateUsed: ___, ...r }, i) => {
+    const x = need[i], fx = x && rates[x.cur]; if (!fx) return r;
+    return { ...r, cost: (Math.round((x.amount / fx.perUsd) * 100) / 100).toFixed(2), costOrig: r.cost, fx: { cur: x.cur, ...fx } };
   });
-  return { rows, loadedAt: loadedAt ? new Date(loadedAt).toISOString() : null, eurUsd: eur };
+  return { rows, loadedAt: loadedAt ? new Date(loadedAt).toISOString() : null, rates };
 }
 
 // ---------------------------------------------------------------- BL movements (Trade Lane Detail)

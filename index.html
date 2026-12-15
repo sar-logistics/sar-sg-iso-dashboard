@@ -424,8 +424,9 @@
   .cl-flag.none { display: inline-flex; align-items: center; justify-content: center; background: #EEF2F7; color: var(--ink-faint); font-size: 10px; box-shadow: none; }
   .cl-rate th, .cl-rate td { text-align: left; font-family: "Plus Jakarta Sans", sans-serif; padding-left: 10px; padding-right: 10px; }
   /* fixed column widths so the whole table fits the card; long product / depot names wrap (user, 11 Dec 2026) */
-  .cl-rate { table-layout: fixed; min-width: 900px; }
-  .cl-rate col { width: calc(100% / 9); }   /* all nine columns the same width (user, 11 Dec 2026) */
+  .cl-rate { table-layout: fixed; min-width: 1000px; }
+  .cl-rate col { width: calc(100% / 10); }   /* all ten columns (sheet A–J) the same width (user, 11 + 15 Dec 2026) */
+  .cl-rate td.ctry { white-space: nowrap; } .cl-rate td.ctry .cl-flag { margin-right: 6px; vertical-align: -2px; }
   .cl-rate td.code { font-size: 12px; color: var(--ink-soft); }
   .cl-rate td { white-space: normal; overflow-wrap: anywhere; } .cl-rate th { white-space: normal; }
   .cl-rate th button[data-sort] { all: unset; cursor: pointer; } .cl-rate th button[data-sort]:hover { color: var(--accent); }
@@ -4703,13 +4704,14 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".cl-dd")) clC
 $("clDepot").onchange = (e) => { cl.depot = e.target.value; cl.limit = 300; renderClean(); };
 $("clReset").onclick = () => { Object.assign(cl, { country: "", depot: "", limit: 300 }); colFilterReset("clTable"); renderClean(); };
 // Class and Packing Group: funnel (column) filters in their headings, the same tick-box lists as the pop-ups (user, 11 Dec 2026)
-const CL_CF = [null, null, null, null, (r) => r.cls.toUpperCase(), (r) => r.pg.toUpperCase(), null, null, null];
+const CL_CF = [null, null, null, null, (r) => r.cls.toUpperCase(), (r) => r.pg.toUpperCase(), null, null, null, null];
 colFilterRender.clTable = () => { cl.limit = 300; renderClean(); };
 const clDepotKey = (r) => r.country + "\u0001" + r.loc + "\u0001" + r.depot;
 $("clType").onclick = (e) => { const b = e.target.closest("button"); if (b) { cl.type = b.dataset.t; cl.limit = 300; renderClean(); } };
 const CL_NO = { country: "(No country)", loc: "(No location)", depot: "(No depot)" };
 // cost as the sheet writes it: a number ($450 / USD 450 / 450) is a USD amount, "CANNOT CLEAN" is flagged, anything else shown as written;
-// a euro cost arrives already in USD (server, ECB rate) with the sheet's euro amount in costEur
+// a cost the sheet still writes in another currency arrives already in USD (server, at the sheet's own rate for that currency;
+// ECB only for euros when the sheet has no EUR rate), with the sheet's amount in costOrig and the rate in fx (user, 15 Dec 2026)
 function clParse(v) {
   if (!v) return { kind: "none", n: null };
   const n = v.replace(/,/g, "").replace(/^(?:\$|USD)\s*/i, "");
@@ -4722,7 +4724,7 @@ function cleanAll() {
   const sp = (v) => (v || "").replace(/\s+/g, " ").trim(), up = (v) => sp(v).toUpperCase();
   return (cl.data?.rows || []).map((r) => {
     const cost = (r.cost || "").trim();
-    return { product: (r.product || "").trim(), cat: up(r.category), cost, eur: r.costEur || "", ...clParse(cost),
+    return { product: (r.product || "").trim(), cat: up(r.category), cost, orig: r.costOrig || "", fx: r.fx || null, ...clParse(cost),
       cas: (r.casNo || "").trim(), un: (r.un || "").trim(), cls: (r.class || "").trim(), pg: (r.packingGroup || "").trim(),
       country: up(r.country) || CL_NO.country, loc: up(r.location) || CL_NO.loc, depot: up(r.depot) || CL_NO.depot, i: r.row,
       show: { country: sp(r.country), loc: sp(r.location), depot: sp(r.depot) } };   // as the sheet spells them
@@ -4735,6 +4737,7 @@ const CL_SORT = {
   cas: (a, b) => a.cas.localeCompare(b.cas), un: (a, b) => a.un.localeCompare(b.un, undefined, { numeric: true }),
   cls: (a, b) => a.cls.localeCompare(b.cls, undefined, { numeric: true }), pg: (a, b) => a.pg.localeCompare(b.pg),
   depot: (a, b) => a.depot.localeCompare(b.depot), loc: (a, b) => a.loc.localeCompare(b.loc) || a.country.localeCompare(b.country),
+  country: (a, b) => a.country.localeCompare(b.country) || a.loc.localeCompare(b.loc),
   cost: (a, b) => CL_RANK[a.kind] - CL_RANK[b.kind] || (a.n ?? 0) - (b.n ?? 0),
 };
 function cleanRows(all) {
@@ -4786,12 +4789,12 @@ function renderClean() {
   $("clSub").textContent = `Every product and depot in one list · ${n0(rows.length)} rate${rows.length === 1 ? "" : "s"}`;
 
   // the list
-  const r8 = cl.data.eurUsd;
+  const fxText = (fx) => `1 USD = ${fx.perUsd} ${fx.cur}${fx.src === "ECB" ? ` (ECB ${fx.date || "latest"})` : ", the rate used in the sheet"}`;
   const costCell = (r) => {
     if (r.kind === "none") return '<td class="rt"><span style="color:var(--ink-faint)">–</span></td>';
     if (r.kind === "no") return '<td class="rt"><span class="cl-no">✕ Cannot clean</span></td>';
     if (r.kind === "text") return `<td class="rt"><span class="cl-no" style="color:var(--ink-soft)">${esc(r.cost)}</span></td>`;
-    const tip = r.eur && r8 ? ` title="${esc(`${r.eur} in the sheet, at €1 = $${r8.rate} (ECB ${r8.date || ""})`)}"` : "";
+    const tip = r.orig && r.fx ? ` title="${esc(`${r.orig} in the sheet, converted at ${fxText(r.fx)}`)}"` : "";
     return `<td class="rt"><span class="cl-amt"${tip}>${clMoney(r.n)}${tip ? " *" : ""}</span></td>`;
   };
   const shown = rows.slice(0, cl.limit);
@@ -4799,16 +4802,17 @@ function renderClean() {
     + `<td>${r.cat ? `<span class="cl-type${clIsDg(r.cat) ? " dg" : ""}">${esc(clTypeLabel(r.cat))}</span>` : ""}</td>`
     + `<td class="code">${esc(r.cas)}</td><td class="code">${esc(r.un)}</td><td class="code">${esc(r.cls)}</td><td class="code">${esc(r.pg)}</td>`
     + `<td>${esc(r.show.depot || CL_NO.depot)}</td>`
-    + `<td class="loc" title="${esc(r.show.country)}">${esc(r.show.loc)}</td>${costCell(r)}</tr>`).join("");   // Location without the country (user, 11 Dec 2026)
+    + `<td class="loc">${esc(r.show.loc)}</td><td class="ctry">${clFlag(r.country)}${esc(r.show.country)}</td>${costCell(r)}</tr>`).join("");   // sheet columns A–J in sheet order, Country in its own column (user, 15 Dec 2026)
   const th = (key, label, cls = "") => `<th class="${cls}"><button data-sort="${key}">${label}${cl.sort.key === key ? (cl.sort.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
-  $("clTable").innerHTML = `<colgroup><col class="c-prod"><col class="c-type"><col class="c-cas"><col class="c-un"><col class="c-cls"><col class="c-pg"><col class="c-depot"><col class="c-loc"><col class="c-cost"></colgroup><thead><tr>${th("product", "Product")}${th("cat", "Type")}${th("cas", "CAS No.")}${th("un", "UN")}${th("cls", "Class")}${th("pg", "Packing Group")}${th("depot", "Depot")}${th("loc", "Location")}${th("cost", "Reference Cost (USD)", "rt")}</tr></thead><tbody>`
-    + (body || '<tr><td colspan="9" style="text-align:center;padding:30px;color:#94a3b8">No cleaning costs match these filters</td></tr>') + "</tbody>";
+  $("clTable").innerHTML = `<colgroup><col class="c-prod"><col class="c-type"><col class="c-cas"><col class="c-un"><col class="c-cls"><col class="c-pg"><col class="c-depot"><col class="c-loc"><col class="c-ctry"><col class="c-cost"></colgroup><thead><tr>${th("product", "Product")}${th("cat", "Category")}${th("cas", "CAS No.")}${th("un", "UN")}${th("cls", "Class")}${th("pg", "Packing Group")}${th("depot", "Depot")}${th("loc", "Location")}${th("country", "Country")}${th("cost", "Cost (USD)", "rt")}</tr></thead><tbody>`
+    + (body || '<tr><td colspan="10" style="text-align:center;padding:30px;color:#94a3b8">No cleaning costs match these filters</td></tr>') + "</tbody>";
   colFilterHead($("clTable"), "clTable");
 
   const at = cl.data.loadedAt ? new Date(cl.data.loadedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
   $("clFoot").innerHTML = (rows.length > shown.length ? `Showing ${n0(shown.length)} of ${n0(rows.length)} rates · <button class="btn" id="clMore">Show all</button><br>` : "")
-    + esc("Source: the Cleaning Cost Demo Google Sheet (not SARFD)" + (at ? `, loaded ${at}` : "") + ". Click a column heading to sort; Reference Cost (USD) as written in the sheet"
-    + (r8 ? `; * = euro cost in the sheet, converted at the ECB rate €1 = $${r8.rate} (${r8.date || "latest"}), hover for the euro amount.` : "."));
+    + esc("Source: the Cleaning Cost Demo Google Sheet (not SARFD)" + (at ? `, loaded ${at}` : "") + ". Columns A–J of the sheet. Click a column heading to sort; Cost (USD) as written in the sheet"
+    + (() => { const used = [...new Map(all.filter((r) => r.fx).map((r) => [r.fx.cur, r.fx])).values()];
+      return used.length ? `; * = cost written in another currency in the sheet, converted to USD at ${used.map(fxText).join("; ")}; hover for the sheet's amount.` : "."; })());
 }
 $("clTable").onclick = (e) => {
   const b = e.target.closest("[data-sort]"); if (!b) return;
