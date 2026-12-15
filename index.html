@@ -4453,10 +4453,10 @@ function renderFinNet() {
     + card("Net Off", sum.net, "Receivable − Payable", "#0F766E")
     + card("Parties on Both Sides", n0(both), `of ${n0(rows.length)} parties, both customer and vendor`, "#C9A227");
   const T = $("finTable"); T.classList.add("fin-ar");
-  const head = `<thead><tr class="cols nob"><th class="txt">Party</th><th class="c-net">Receivable Net Outstanding</th><th class="c-due">Payable Net Outstanding</th><th class="c-off">Net Off</th></tr></thead>`;
+  const head = `<thead><tr class="cols nob"><th class="txt">Party</th><th class="c-off">Net Off</th><th class="c-net">Receivable Net Outstanding</th><th class="c-due">Payable Net Outstanding</th></tr></thead>`;
   if (!rows.length) { T.innerHTML = head + '<tbody><tr><td colspan="4" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr></tbody>'; return; }
   const num = (v, cls, go) => `<td class="${cls}">${Math.abs(v) >= 0.5 && go ? `<button class="num" ${go}>${finP(v)}</button>` : finP(v)}</td>`;
-  const cells = (r, row) => num(r.ar, "c-net", row !== undefined ? `data-go="ar" data-q="${esc(row?.arName || "")}"` : "") + num(r.ap, "c-due", row !== undefined ? `data-go="ap" data-q="${esc(row?.apName || "")}"` : "") + num(r.net, "c-off");
+  const cells = (r, row) => num(r.net, "c-off") + num(r.ar, "c-net", row !== undefined ? `data-go="ar" data-q="${esc(row?.arName || "")}"` : "") + num(r.ap, "c-due", row !== undefined ? `data-go="ap" data-q="${esc(row?.apName || "")}"` : "");   // Net Off right after the party (user, 15 Dec 2026)
   const byNet = (a, b) => Math.abs(b.net) - Math.abs(a.net) || a.party.localeCompare(b.party);
   const body = finGroups().map(([g, label]) => {
     const rs = rows.filter((r) => finGroupOf(r.party) === g).sort(byNet); if (!rs.length) return "";
@@ -4517,10 +4517,10 @@ $("finKpis").onclick = (e) => {
 $("finXlsx").onclick = () => {
   if (fin.side === "net") {
     const rs = finNetRows().sort((a, b) => (finGroupOf(a.party) === "ic" ? 1 : 0) - (finGroupOf(b.party) === "ic" ? 1 : 0) || Math.abs(b.net) - Math.abs(a.net));
-    const out = rs.map((r) => ({ Category: finGrpLabel(finGroupOf(r.party)), Party: r.party, "Receivable Net Outstanding": +r.ar.toFixed(2), "Payable Net Outstanding": +r.ap.toFixed(2), "Net Off": +r.net.toFixed(2) }));
+    const out = rs.map((r) => ({ Category: finGrpLabel(finGroupOf(r.party)), Party: r.party, "Net Off": +r.net.toFixed(2), "Receivable Net Outstanding": +r.ar.toFixed(2), "Payable Net Outstanding": +r.ap.toFixed(2) }));
     const t = (k) => +rs.reduce((s, r) => s + r[k], 0).toFixed(2);
-    out.push({ Category: "", Party: "Grand Total", "Receivable Net Outstanding": t("ar"), "Payable Net Outstanding": t("ap"), "Net Off": t("net") });
-    return writeXlsx(`SAR_Net_Off_${todayIso()}.xlsx`, [["Net Off", out, [24, 44, 22, 22, 18]]]);
+    out.push({ Category: "", Party: "Grand Total", "Net Off": t("net"), "Receivable Net Outstanding": t("ar"), "Payable Net Outstanding": t("ap") });
+    return writeXlsx(`SAR_Net_Off_${todayIso()}.xlsx`, [["Net Off", out, [24, 44, 18, 22, 22]]]);
   }
   const S = FIN_SIDES[fin.side], rows = finRows();
   const ar = true, cat = (p) => ({ Category: finGrpLabel(finGroupOf(p)) });   // both sides carry the category
