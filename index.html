@@ -540,7 +540,7 @@
   /* ---------- finance recovery ---------- */
   #finPage { align-content: start; }
   .kpis.fin-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .kpis.fin-kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpis.fin-kpis.k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .fin-table th, .fin-table td { white-space: nowrap; padding: 8px 8px; text-align: right; }
   .fin-table td { font-size: 12px; }
   .fin-table thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
@@ -594,8 +594,8 @@
   .rem-edit { border: 0; background: none; padding: 0 0 0 6px; color: var(--ink-faint); cursor: pointer; vertical-align: -2px; }
   .rem-edit:hover { color: var(--accent); }
   .rem-input { width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 6px; font: inherit; font-size: 12px; }
-  @media (max-width: 1200px) { .kpis.fin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpis.fin-kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 640px) { .kpis.fin-kpis, .kpis.fin-kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1200px) { .kpis.fin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .kpis.fin-kpis, .kpis.fin-kpis.k3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
   /* ---------- usage analytics (matches the reference dashboard) ---------- */
   .ua-actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -4342,7 +4342,7 @@ function renderFin() {
   for (const b of $("finTabs").children) b.setAttribute("aria-pressed", b.dataset.side === fin.side);
   $("finTitle").textContent = S.title; $("finTableTitle").textContent = S.table;
   $("finSub").textContent = ""; $("finSub").title = "";   // no subtitle under the title (only "Loading…" while the data loads)
-  $("finKpis").classList.toggle("k4", fin.side === "net");
+  $("finKpis").classList.toggle("k3", fin.side === "net");
   { const all = finAllOpen(); $("finExpand").textContent = all ? "Collapse all" : "Expand all"; $("finExpand").setAttribute("aria-pressed", all); $("finExpand").title = all ? "Close every group" : "Open every group to show each party"; }
   if (fin.side === "net") return renderFinNet();
   $("finTableSub").textContent = "By party and age — click a number for the invoices";
@@ -4446,12 +4446,10 @@ function renderFinNet() {
     Parties are matched by name (a vendor's "-Cr" ending is ignored). Company, From / To and the search apply to both sides.`;
   const rows = finNetRows();
   const sum = rows.reduce((t, r) => (t.ar += r.ar, t.ap += r.ap, t.net += r.net, t), { ar: 0, ap: 0, net: 0 });
-  const both = rows.filter((r) => r.inAr && r.inAp).length;
   const card = (label, value, note, color, attr = "") => `<button class="kpi" ${attr} style="border-top-color:${color}"><div class="lbl">${label}</div><div class="val">${typeof value === "string" ? value : moneyCr(value)}</div><div class="note muted">${note}</div></button>`;
   $("finKpis").innerHTML = card("Receivable Net Outstanding", sum.ar, "Accounts Receivable · Net Outstanding", "#1E3A8A", 'data-go="ar"')
     + card("Payable Net Outstanding", sum.ap, "Accounts Payable · Net Outstanding", "#B42318", 'data-go="ap"')
-    + card("Net Off", sum.net, "Receivable − Payable", "#0F766E")
-    + card("Parties on Both Sides", n0(both), `of ${n0(rows.length)} parties, both customer and vendor`, "#C9A227");
+    + card("Net Off", sum.net, "Receivable − Payable", "#0F766E");   // Parties on Both Sides card removed (user, 15 Dec 2026)
   const T = $("finTable"); T.classList.add("fin-ar");
   const head = `<thead><tr class="cols nob"><th class="txt">Party</th><th class="c-off">Net Off</th><th class="c-net">Receivable Net Outstanding</th><th class="c-due">Payable Net Outstanding</th></tr></thead>`;
   if (!rows.length) { T.innerHTML = head + '<tbody><tr><td colspan="4" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr></tbody>'; return; }
