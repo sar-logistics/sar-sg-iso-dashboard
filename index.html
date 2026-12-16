@@ -4469,7 +4469,7 @@ function renderFinNet() {
   const head = `<thead><tr class="cols nob"><th class="txt">Party</th><th class="c-off">Net Off</th><th class="c-net">Receivable Net Outstanding</th><th class="c-due">Payable Net Outstanding</th></tr></thead>`;
   if (!rows.length) { T.innerHTML = head + '<tbody><tr><td colspan="4" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr></tbody>'; return; }
   const num = (v, cls, go) => `<td class="${cls}">${Math.abs(v) >= 0.5 && go ? `<button class="num" ${go}>${finP(v)}</button>` : finP(v)}</td>`;
-  const cells = (r, row) => num(r.net, "c-off") + num(r.ar, "c-net", row !== undefined ? `data-go="ar" data-q="${esc(row?.arName || "")}"` : "") + num(r.ap, "c-due", row !== undefined ? `data-go="ap" data-q="${esc(row?.apName || "")}"` : "");   // Net Off right after the party (user, 15 Dec 2026)
+  const cells = (r, row) => num(r.net, "c-off") + num(r.ar, "c-net", row ? `data-net="ar" data-q="${esc(row.arName)}"` : row === null ? `data-go="ar" data-q=""` : "") + num(r.ap, "c-due", row ? `data-net="ap" data-q="${esc(row.apName)}"` : row === null ? `data-go="ap" data-q=""` : "");   // Net Off right after the party (user, 15 Dec 2026)
   // positive Net Off first, then nil, then negative (user, 16 Dec 2026); largest first within each
   const sign = (v) => (v >= 0.005 ? 0 : v > -0.005 ? 1 : 2);
   const byNet = (a, b) => sign(a.net) - sign(b.net) || Math.abs(b.net) - Math.abs(a.net) || a.party.localeCompare(b.party);
@@ -4492,6 +4492,7 @@ const saveRemark = (party, remark) => saveFinNote(party, { remark });
 const saveAcc = (party, raw) => saveFinNote(party, { onAccount: raw === "" ? null : Math.abs(Number(raw)) });
 $("finTable").onclick = (e) => {
   if (e.target.closest("[data-age-tog]")) { fin.ageOpen = !fin.ageOpen; return renderFin(); }
+  const nt = e.target.closest("[data-net]"); if (nt) return openNetDocs(nt.dataset.net, nt.dataset.q);
   const go = e.target.closest("[data-go]"); if (go) return finGo(go.dataset.go, go.dataset.q || "");
   const tg = e.target.closest("[data-tog]"); if (tg) { const g = fin.side + "|" + tg.dataset.tog; finGrpOpen.has(g) ? finGrpOpen.delete(g) : finGrpOpen.add(g); return renderFin(); }
   const ed = e.target.closest("[data-edit]"); if (ed) { fin.editingAcc = null; fin.editing = ed.dataset.edit; return renderFin(); }
@@ -4605,7 +4606,7 @@ function finDocRows() {
 function renderFinDocs() {
   const rows = finDocRows(), total = rows.reduce((t, d) => t + d.outstanding, 0), dash = '<span class="dash">—</span>', ap = fin.side === "ap";
   $("fTitle").textContent = fin.drill.title;
-  $("fSub").textContent = `${n0(rows.length)} invoices · outstanding ${usd2(total)} · most overdue first`;
+  $("fSub").textContent = `${n0(rows.length)} invoices · outstanding ${usd2(total)} · most overdue first${fin.drill.note ? ` · ${fin.drill.note}` : ""}`;
   $("fTable").innerHTML = `<thead><tr><th>Reference No</th>${ap ? "<th>Purchase Invoice</th>" : ""}<th>Party</th><th>Reference Date</th><th>Due Date</th><th class="amt">Overdue Days</th>
       <th class="amt">Invoice Amount</th><th class="amt">Adjusted</th><th class="amt">Outstanding</th><th>BL No</th></tr></thead><tbody>`
     + (rows.slice(0, 2000).map((d) => `<tr><td class="mono">${esc(d.ref)}</td>${ap ? `<td class="mono">${esc(d.invoiceNo)}</td>` : ""}<td class="name" title="${esc(d.party)}">${esc(d.party)}</td>
@@ -4616,7 +4617,16 @@ function renderFinDocs() {
   colFilterHead($("fTable"), "fTable");
 }
 colFilterRender.fTable = () => renderFinDocs();
-function closeFinDocs() { $("finOverlay").classList.add("hidden"); fin.drill = null; }
+function closeFinDocs() { $("finOverlay").classList.add("hidden"); fin.drill = null; if (fin.netBack) { fin.side = fin.netBack; fin.netBack = null; } }
+// Net Off: a party's Receivable / Payable amount opens its open invoices on that side in the pop-up, staying on Net Off
+// (no jump to the other tab and no search filter; user, 16 Dec 2026). The pop-up reads fin.side, so it is set while open.
+function openNetDocs(side, party) {
+  if (!party) return;
+  fin.netBack = fin.netBack || fin.side; fin.side = side;
+  openFinDocs(`${party} › ${FIN_SIDES[side].title}`, (d) => d.party === party);
+  const r = finRows().find((x) => x.party === party);
+  if (r && Math.abs(r.accSigned || 0) >= 0.5) { fin.drill.note = `Net Outstanding ${usd2(r.net)} = these invoices ${usd2(r.total)} + on account ${usd2(r.accSigned)}`; renderFinDocs(); }
+}
 $("fSearch").oninput = (e) => { fin.drillQ = e.target.value; fin.drill.acc ? renderAccDetail() : renderFinDocs(); };
 $("fClose").onclick = closeFinDocs;
 $("finOverlay").onclick = (e) => { if (e.target === $("finOverlay")) closeFinDocs(); };
