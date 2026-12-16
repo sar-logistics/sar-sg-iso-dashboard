@@ -56,8 +56,9 @@ export class HttpError extends Error {
 const INV_SETS = ["mr", "invTrend", "invTrendDay"];
 const SINGLE_REPORT = { finance: ["finance", "financeRemarks", ...INV_SETS], mr: ["cleaning", ...INV_SETS], ops: ["sales", "deploy", "tanks", "mr", "invTrend", "invTrendDay"] };
 // Role "ops" (Admin Panel → Operations, user 15 Dec 2026): Current Tank Inventory Status, Tank Insights (Tank Deployment, Tank
-// Utilisation), M&R Operations → Inventory Details, and Performance → Billing Details with only the Detention & Demurrage basket (no other sales line leaves the server).
-const OPS_BASKET = /detention\s*&\s*demurrage/i;
+// Utilisation), M&R Operations → Inventory Details, and Performance → Billing Details with only the Detention & Demurrage, Tank Rent, Lease Rent and Agency & Other Charges baskets
+// (user, 16 Dec 2026; no other sales line leaves the server).
+const OPS_BASKET = /detention\s*&\s*demurrage|tank\s*rent|lease\s*rent|agency\s*&\s*other/i;
 const REPORT_NAME = { finance: "Finance report", mr: "M&R Operations report", ops: "Operations reports" };
 const normRole = (r) => (r === "admin" || SINGLE_REPORT[r] ? r : "viewer");
 const list = (v) => (v || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
