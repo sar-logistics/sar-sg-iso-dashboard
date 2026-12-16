@@ -2405,6 +2405,9 @@ const CHART_BLUE = "#2563EB";
 const BASKET_COLORS = ["#1E3A8A", "#1D4ED8", "#2563EB", "#3B82F6", "#60A5FA", "#93C5FD", "#BFDBFE"];
 const basketNo = (b) => (/^\d+/.test(b) ? +b.match(/^\d+/)[0] : 99);
 const basketName = (b) => b.replace(/^\s*\d+\.\s*/, "");   // "3. Tank Rent" -> "Tank Rent" (chart labels)
+// Operations users see baskets 1, 2, 3 and 6 only, so the names they see are numbered 1–4 (user, 16 Dec 2026; display only)
+const OPS_BASKET_NOS = [1, 2, 3, 6];
+const bkShow = (b) => { const i = isOps() ? OPS_BASKET_NOS.indexOf(basketNo(b)) : -1; return i < 0 ? b : b.replace(/^\s*\d+/, String(i + 1)); };
 const basketColor = (b) => BASKET_COLORS[Math.min(basketNo(b), 7) - 1] || BASKET_COLORS[6];
 const yMoney = { ticks: { callback: (v) => moneyShort(state.currency === "INR" ? v / state.rate : v) }, grid: { color: "#e2e8f0" } };
 function renderBasketCharts(lines) {
@@ -2464,7 +2467,7 @@ function renderBasketCharts(lines) {
     options: {
       indexAxis: "y", maintainAspectRatio: false, animation: false, layout: { padding: { right: 62 } },
       scales: { x: yMoney, y: { grid: { display: false }, afterFit: (ax) => { ax.width = Math.max(ax.width, 260); }, ticks: { color: "#334155", font: { size: 11 } } } },
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${ch[c.dataIndex].basket}: ${money(ch[c.dataIndex].value)}` } },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${bkShow(ch[c.dataIndex].basket)}: ${money(ch[c.dataIndex].value)}` } },
                  valueLabels: { format: (_, i) => moneyShort(ch[i].value) } },
       onClick: (_, els) => { if (els[0]) { const c = ch[els[0].index].name; openDrill({ title: c, charge: c }); } },
       onHover: hover,
@@ -2704,7 +2707,7 @@ function renderPivot() {
   const baskets = new Map();
   for (const n of root.children.values()) {
     const name = state.lines.find((l) => l.charge === n.name)?.basket || "(Not mapped)";
-    let b = baskets.get(name); if (!b) baskets.set(name, b = { name, basket: name, filter: { basket: name }, label: name, cells: {}, total: 0, kids: [] });
+    let b = baskets.get(name); if (!b) baskets.set(name, b = { name, basket: name, filter: { basket: name }, label: bkShow(name), cells: {}, total: 0, kids: [] });
     b.kids.push(n); b.total += n.total; for (const [k, v] of Object.entries(n.cells)) b.cells[k] = (b.cells[k] || 0) + v;
   }
   const bOrder = (x) => (/^\d+/.test(x) ? +x.match(/^\d+/)[0] : 99);
@@ -2725,7 +2728,7 @@ function renderPivot() {
   const searching = !!state.detailQ;
   for (const b of basketList) {
     const open = searching || state.basketsOpen.has(b.name), bi = pivotRows.push(b) - 1;
-    body += `<tr class="lv0 bk"><td class="dim last" style="${CHARGE_COL}" title="${esc(b.name)}"><button class="tg" data-bk="${esc(b.name)}" aria-expanded="${open}">${open ? "−" : "+"}</button>${esc(b.name)}`
+    body += `<tr class="lv0 bk"><td class="dim last" style="${CHARGE_COL}" title="${esc(b.label)}"><button class="tg" data-bk="${esc(b.name)}" aria-expanded="${open}">${open ? "−" : "+"}</button>${esc(b.label)}`
       + `</td>${pivotCols.map((c, ci) => val(c.grand ? b.total : b.cells[c.key], bi, ci)).join("")}</tr>`;
     if (open) for (const n of b.kids.sort((x, y) => y.total - x.total)) {
       const i = pivotRows.push(n) - 1;
@@ -2802,7 +2805,7 @@ function renderChargeFilter() {
     if (!hit.length) continue;
     const on = charges.filter((c) => state.charges.has(c)).length, open = !!q || chargeBasketsOpen.has(b);
     html += `<div class="ms-grp"><button class="ms-tg" type="button" data-tg="${esc(b)}" aria-expanded="${open}" title="${open ? "Hide" : "Show"} the charges">${open ? "−" : "+"}</button>`
-      + `<label><input type="checkbox" data-basket="${esc(b)}"${on === charges.length ? " checked" : ""}${on && on < charges.length ? " data-mixed" : ""}><span>${esc(b)}</span></label></div>`;
+      + `<label><input type="checkbox" data-basket="${esc(b)}"${on === charges.length ? " checked" : ""}${on && on < charges.length ? " data-mixed" : ""}><span>${esc(bkShow(b))}</span></label></div>`;
     if (open) html += hit.map((c) => `<label class="kid"><input type="checkbox" value="${esc(c)}"${state.charges.has(c) ? " checked" : ""}><span>${esc(c)}</span></label>`).join("");
   }
   $("chargeList").innerHTML = html || '<div class="foot" style="padding:8px">No matching charges</div>';
