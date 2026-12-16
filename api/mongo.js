@@ -52,7 +52,9 @@ export class HttpError extends Error {
 // ---------------------------------------------------------------- sign-in
 
 // Roles limited to one report: they may only ask for these data sets (plus "me").
-const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr", "cleaning", "sales", "blMoves"],   // M&R users also see Billing Details (Maintenance & Repair only, in the page)
+// Current Tank Inventory Status is open to every role (user, 16 Dec 2026): it needs mr + invTrend + invTrendDay.
+const INV_SETS = ["mr", "invTrend", "invTrendDay"];
+const SINGLE_REPORT = { finance: ["finance", "financeRemarks", ...INV_SETS], mr: ["cleaning", "sales", "blMoves", ...INV_SETS],   // M&R users also see Billing Details (Maintenance & Repair only, in the page)
   ops: ["sales", "deploy", "tanks", "mr", "invTrend", "invTrendDay"] };
 // Role "billing": a viewer whose Billing Details shows only Detention & Demurrage, Lease Rent and Tank Rent (index.html; user, 11 Dec 2026)
 const normRole = (r) => (r === "admin" || r === "billing" || SINGLE_REPORT[r] ? r : "viewer");
