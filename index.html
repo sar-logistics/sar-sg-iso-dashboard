@@ -778,9 +778,9 @@
   /* Report downloads switched off (user, 2026-11-25): every Export to Excel / Export CSV button except Usage Analytics. */
   #mrPivotXlsx,#mrDepotXlsx,#mrPendXlsx,#invXlsx,#depXlsx,#quoXlsx,#tuXlsx,#finXlsx,#tXlsx,#pXlsx,#bXlsx,#uXlsx,#qXlsx,#fXlsx,#sCsv,#mCsv{display:none!important}
   /* Finance users: only the Finance report in the menu */
-  body.finance-only #sideNav > a:not([data-page="fin"]), body.finance-only #perfSub, body.finance-only #mrNavSub { display: none !important; }
+  body.finance-only #sideNav > a:not([data-page="fin"]):not([data-page="inv"]), body.finance-only #perfSub, body.finance-only #mrNavSub { display: none !important; }
   /* M&R users: only M&R Operations and its sub-items */
-  body.mr-only #sideNav > a:not([data-page="mr"]), body.mr-only #perfSub { display: none !important; }
+  body.mr-only #sideNav > a:not([data-page="mr"]):not([data-page="inv"]), body.mr-only #perfSub { display: none !important; }
   body.finance-only #insSub, body.mr-only #insSub { display: none !important; }
   /* Operations users (user, 15 Dec 2026): Performance → Billing Details (Detention & Demurrage only), Current Tank Inventory Status, Tank Insights, M&R → Inventory Details */
   body.ops-only #sideNav > a[data-page="fin"], body.ops-only #sideNav > a[data-page="quo"],
@@ -1983,7 +1983,7 @@ function route(next) {
   if (location.hash || location.search) history.replaceState(null, "", location.pathname);
   let page = PAGES[currentPage] ? currentPage : "sales";
   if ((page === "admin" || page === "usage" || page === "log") && !isAdmin()) page = "sales";
-  if (onlyPage()) page = currentPage = onlyPage();
+  if (onlyPage() && page !== "inv") page = currentPage = onlyPage();   // Current Tank Inventory Status: every role (user, 16 Dec 2026)
   if (isOps()) { if (!OPS_PAGES.includes(page)) page = currentPage = "sales"; if (page === "sales") state.detail = "billing"; if (page === "mr") mrSec = "mrDetailsCard"; }
   for (const a of document.querySelectorAll(".side nav a:not(.sub)")) {
     if (a.dataset.pages ? a.dataset.pages.split(",").includes(page) : a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");

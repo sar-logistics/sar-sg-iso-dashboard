@@ -52,7 +52,9 @@ export class HttpError extends Error {
 // ---------------------------------------------------------------- sign-in
 
 // Roles limited to one report: they may only ask for these data sets (plus "me").
-const SINGLE_REPORT = { finance: ["finance", "financeRemarks"], mr: ["mr", "cleaning"], ops: ["sales", "deploy", "tanks", "mr", "invTrend", "invTrendDay"] };
+// Current Tank Inventory Status is open to every role (user, 16 Dec 2026): it needs mr + invTrend + invTrendDay.
+const INV_SETS = ["mr", "invTrend", "invTrendDay"];
+const SINGLE_REPORT = { finance: ["finance", "financeRemarks", ...INV_SETS], mr: ["cleaning", ...INV_SETS], ops: ["sales", "deploy", "tanks", "mr", "invTrend", "invTrendDay"] };
 // Role "ops" (Admin Panel → Operations, user 15 Dec 2026): Current Tank Inventory Status, Tank Insights (Tank Deployment, Tank
 // Utilisation), M&R Operations → Inventory Details, and Performance → Billing Details with only the Detention & Demurrage basket (no other sales line leaves the server).
 const OPS_BASKET = /detention\s*&\s*demurrage/i;
