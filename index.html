@@ -786,11 +786,11 @@
   /* M&R users: only M&R Operations and its sub-items */
   body.mr-only #sideNav > a:not([data-page="mr"]):not([data-page="sales"]):not([data-page="inv"]), body.mr-only #perfSub a:not([data-detail="billing"]) { display: none !important; }
   body.finance-only #insSub, body.mr-only #insSub { display: none !important; }
-  /* Operations users (user, 15 Dec 2026): Performance → Billing Details (Detention & Demurrage only), Current Tank Inventory Status, Tank Insights, M&R → Inventory Details */
+  /* Operations users (user, 15 Dec 2026): Performance → Billing Details (Detention & Demurrage, Tank Rent, Lease Rent, Agency & Other Charges; 16 Dec), Current Tank Inventory Status, Tank Insights, M&R → Inventory Details */
   body.ops-only #sideNav > a[data-page="fin"], body.ops-only #sideNav > a[data-page="quo"],
   body.ops-only #perfSub a:not([data-detail="billing"]), body.ops-only #mrNavSub a:not([data-sec="mrDetailsCard"]) { display: none !important; }
-  body.ops-only #kpis { grid-template-columns: repeat(2, minmax(0, 340px)); }
-  body.ops-only #kpis .kpi:not([data-label="Detention & Demurrage"]) { cursor: default; }
+  body.ops-only #kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  body.ops-only #kpis .kpi[data-label="Total Revenue"] { cursor: default; }
   #tuTable tr.tu-sec td { font-weight: 700; color: var(--ink); border-top: 2px solid var(--line); }
   .mr-depot tr.dpc td { font-weight: 700; background: #F0F4FF; }
   .mr-pivot tr.pgt td, .mr-depot tr.pgt td { background: var(--grand); font-weight: 700; font-family: "JetBrains Mono", monospace; border-bottom: 2px solid #C7DAF3; }
@@ -1502,7 +1502,7 @@ function crmBase(){
       <label class="modal-field"><span>Full Name <span class="required-star">*</span></span><input type="text" id="umName" placeholder="e.g. Rahul Sharma" maxlength="100" required></label>
       <label class="modal-field"><span>Email <span class="required-star">*</span></span><input type="email" id="umEmail" placeholder="rahul@sarlogisolutions.com" required></label>
       <label class="modal-field"><span>Role <span class="required-star">*</span></span>
-        <select id="umRole" required><option value="">Select a role</option><option value="admin">Admin</option><option value="finance">Finance (Finance report only)</option><option value="mr">M&amp;R Operations (M&amp;R report only)</option><option value="billing">Billing (Viewer; Billing Details shows D&amp;D, Lease Rent and Tank Rent only)</option><option value="ops">Operations (Tank Inventory, Tank Insights, Inventory Details, D&amp;D Billing Details)</option><option value="viewer">Viewer</option></select></label>
+        <select id="umRole" required><option value="">Select a role</option><option value="admin">Admin</option><option value="finance">Finance (Finance report only)</option><option value="mr">M&amp;R Operations (M&amp;R report only)</option><option value="billing">Billing (Viewer; Billing Details shows D&amp;D, Lease Rent and Tank Rent only)</option><option value="ops">Operations (Tank Inventory, Tank Insights, Inventory Details, Billing Details: D&amp;D, Tank Rent, Lease Rent, Agency &amp; Other)</option><option value="viewer">Viewer</option></select></label>
       <label class="modal-field" id="umStatusWrap"><span>Status</span>
         <select id="umStatus"><option value="active">Active</option><option value="disabled">Disabled (can't sign in)</option></select></label>
       <div class="modal-error hidden" id="umError"></div>
@@ -1991,13 +1991,14 @@ const ROLE_LABEL = { admin: "Admin", finance: "Finance", mr: "M&R Operations", b
 const BILLING_LIMITS = {
   billing: { baskets: [/detention\s*&\s*demurrage/i, /lease\s*rent/i, /tank\s*rent/i], kpis: ["Lease Revenue", "Tank Rent"] },
   mr: { baskets: [/mainten?an?ce\s*&\s*repair|maintanance\s*&\s*repair/i], kpis: ["Maintenance & Repair"] },
-  ops: { baskets: [/detention\s*&\s*demurrage/i], kpis: ["Detention & Demurrage"] },   // also for an admin's "View as" preview
+  ops: { baskets: [/detention\s*&\s*demurrage/i, /tank\s*rent/i, /lease\s*rent/i, /agency\s*&\s*other/i],   // user, 16 Dec 2026
+    kpis: ["Lease Revenue", "Detention & Demurrage", "Tank Rent"] },   // also for an admin's "View as" preview
 };
 const billingLimit = () => (state.detail === "billing" ? BILLING_LIMITS[viewRole()] : null);
 const billingLimited = () => !!billingLimit();
 const billingOk = (l) => { const b = billingLimit(); return !b || b.baskets.some((re) => re.test(l.basket || "")); };
 // Operations users (Admin Panel → Operations, user 15 Dec 2026) see Performance → Billing Details with only the Detention &
-// Demurrage basket (the server sends no other line), Current Tank Inventory Status, Tank Insights (Tank Deployment, Tank Utilisation) and M&R Operations →
+// Demurrage, Tank Rent, Lease Rent and Agency & Other Charges baskets (the server sends no other line), Current Tank Inventory Status, Tank Insights (Tank Deployment, Tank Utilisation) and M&R Operations →
 // Inventory Details. The server refuses them every other data set.
 const isOps = () => viewRole() === "ops";
 const OPS_PAGES = ["sales", "inv", "dep", "tu", "mr"];
@@ -2255,7 +2256,7 @@ function renderFilters() {
 // The Charges filter applies to the whole Performance page (KPIs, charts, all three tables).
 const inPeriodRaw = () => state.lines.filter((l) => l.date >= state.from && l.date <= state.to);   // every line, even for Billing users
 const inPeriodAll = () => inPeriodRaw().filter(billingOk);
-// Operations users: the server sends only Detention & Demurrage lines, plus revenue per day for every charge (revByDay) for the
+// Operations users: the server sends only Detention & Demurrage, Tank Rent, Lease Rent and Agency & Other Charges lines, plus revenue per day for every charge (revByDay) for the
 // Total Revenue card (user, 15 Dec 2026)
 function opsRevTotal() {
   let total = 0, credit = 0;
@@ -2281,7 +2282,7 @@ function render() {
   // cards (user, 2 Dec 2026): Detention & Demurrage, Tank Rent and Maintenance & Repair are baskets of the charge mapping sheet
   // (replacing the Detention / EXIM / M&R category cards); Lease Revenue stays the Lease category
   const bsum = (re) => lines.reduce((a, l) => a + (re.test(l.basket || "") ? l.amount : 0), 0);
-  const cards = [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !billingLimited() || billingLimit().kpis.includes(label)).map(([label, sel]) => [label, sel])];   // Operations: Total Revenue + Detention & Demurrage (BILLING_LIMITS.ops)
+  const cards = [["Total Revenue", null], ...KPI_CARDS.filter(([label]) => !billingLimited() || billingLimit().kpis.includes(label)).map(([label, sel]) => [label, sel])];   // Operations: Total Revenue, Lease Revenue, Detention & Demurrage, Tank Rent (BILLING_LIMITS.ops)
   $("kpis").innerHTML = cards.map(([label, sel]) => {
     const cat = sel?.cat, v = !sel ? kAll.total : cat ? k.byCat[cat] : bsum(sel.re);
     return `<button class="kpi" data-cat="${esc(cat || "")}" data-basket="${esc(sel?.basket || "")}" data-label="${esc(label)}" title="${esc(money(v))}" style="border-top-color:${sel ? sel.color : "#1E3A8A"}">
