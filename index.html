@@ -4470,7 +4470,9 @@ function renderFinNet() {
   if (!rows.length) { T.innerHTML = head + '<tbody><tr><td colspan="4" style="text-align:center;padding:30px;color:#94a3b8">Filters Not Applied/Data unavailable</td></tr></tbody>'; return; }
   const num = (v, cls, go) => `<td class="${cls}">${Math.abs(v) >= 0.5 && go ? `<button class="num" ${go}>${finP(v)}</button>` : finP(v)}</td>`;
   const cells = (r, row) => num(r.net, "c-off") + num(r.ar, "c-net", row !== undefined ? `data-go="ar" data-q="${esc(row?.arName || "")}"` : "") + num(r.ap, "c-due", row !== undefined ? `data-go="ap" data-q="${esc(row?.apName || "")}"` : "");   // Net Off right after the party (user, 15 Dec 2026)
-  const byNet = (a, b) => Math.abs(b.net) - Math.abs(a.net) || a.party.localeCompare(b.party);
+  // positive Net Off first, then nil, then negative (user, 16 Dec 2026); largest first within each
+  const sign = (v) => (v >= 0.005 ? 0 : v > -0.005 ? 1 : 2);
+  const byNet = (a, b) => sign(a.net) - sign(b.net) || Math.abs(b.net) - Math.abs(a.net) || a.party.localeCompare(b.party);
   const body = finGroups().map(([g, label]) => {
     const rs = rows.filter((r) => finGroupOf(r.party) === g).sort(byNet); if (!rs.length) return "";
     const st = rs.reduce((t, r) => (t.ar += r.ar, t.ap += r.ap, t.net += r.net, t), { ar: 0, ap: 0, net: 0 });
