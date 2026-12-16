@@ -2358,9 +2358,9 @@ const CHART_BLUE = "#2563EB";
 const BASKET_COLORS = ["#1E3A8A", "#1D4ED8", "#2563EB", "#3B82F6", "#60A5FA", "#93C5FD", "#BFDBFE"];
 const basketNo = (b) => (/^\d+/.test(b) ? +b.match(/^\d+/)[0] : 99);
 const basketName = (b) => b.replace(/^\s*\d+\.\s*/, "");   // "3. Tank Rent" -> "Tank Rent" (chart labels)
-// Operations users see baskets 1, 2, 3 and 6 only, so the names they see are numbered 1–4 (user, 16 Dec 2026; display only)
-const OPS_BASKET_NOS = [1, 2, 3, 6];
-const bkShow = (b) => { const i = isOps() ? OPS_BASKET_NOS.indexOf(basketNo(b)) : -1; return i < 0 ? b : b.replace(/^\s*\d+/, String(i + 1)); };
+// Basket names are shown without their number in Billing Details and the Charges filter (user, 16 Dec 2026; display only,
+// the order still follows the number)
+const bkShow = basketName;
 const basketColor = (b) => BASKET_COLORS[Math.min(basketNo(b), 7) - 1] || BASKET_COLORS[6];
 const yMoney = { ticks: { callback: (v) => moneyShort(state.currency === "INR" ? v / state.rate : v) }, grid: { color: "#e2e8f0" } };
 function renderBasketCharts(lines) {
