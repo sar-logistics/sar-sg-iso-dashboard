@@ -4397,6 +4397,10 @@ function finRows() {
     .filter((r) => !q || r.party.toLowerCase().includes(q));
   return rows.sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || a.party.localeCompare(b.party));
 }
+// Accounts Receivable and Payable tabs (table, cards, On Account pop-up, Excel) show every amount with its sign inverted: Due, Not Due,
+// On Account and their total, Net Outstanding (user, 23 Dec 2026). Net Off and the invoice / voucher lists keep SARFD's signs (finRows).
+const finInv = (v) => (v ? -v : 0);
+const finShownRows = () => finRows().map((r) => ({ ...r, total: finInv(r.total), accSigned: finInv(r.accSigned), net: finInv(r.net), ...Object.fromEntries(FIN_AGES.map(([k]) => [k, finInv(r[k])])) }));
 function renderFin() {
   if (!fin.data) return;
   const S = FIN_SIDES[fin.side];
@@ -4407,10 +4411,10 @@ function renderFin() {
   { const all = finAllOpen(); $("finExpand").textContent = all ? "Collapse all" : "Expand all"; $("finExpand").setAttribute("aria-pressed", all); $("finExpand").title = all ? "Close every group" : "Open every group to show each party"; }
   if (fin.side === "net") return renderFinNet();
   $("finTableSub").textContent = "By party and age — click a number for the invoices";
-  $("finFoot").innerHTML = `Ageing columns = open invoices (invoice amount less what has been knocked off against them), aged by days past the due date: Not Due (due date today or later), then 1–30 (< 30), 31–60, 61–90 and over 90 days. Due = all overdue brackets added up.${finShowAcc() ? ` <b>On Account</b> = ${fin.side === "ap" ? "payments" : "receipts and credit notes"} in SARFD not yet knocked off against an invoice (click it for the vouchers). <b>Net Outstanding</b> = Outstanding Due + Not Due + On Account.` : ""}${fin.side === "ap" ? " Payables are shown as negative amounts, as in Syscon." : ""}
+  $("finFoot").innerHTML = `Ageing columns = open invoices (invoice amount less what has been knocked off against them), aged by days past the due date: Not Due (due date today or later), then 1–30 (< 30), 31–60, 61–90 and over 90 days. Due = all overdue brackets added up.${finShowAcc() ? ` <b>On Account</b> = ${fin.side === "ap" ? "payments" : "receipts and credit notes"} in SARFD not yet knocked off against an invoice (click it for the vouchers). <b>Net Outstanding</b> = Outstanding Due + Not Due + On Account.` : ""}${fin.side === "ap" ? " Signs are inverted from Syscon: payables are positive, payments on account are in brackets." : " Signs are inverted from Syscon: receivables are in brackets, receipts on account are positive."} The invoice lists keep Syscon's signs.
     From / To pick open invoices by invoice date.`;
 
-  const rows = finRows(), docs = finDocs();
+  const rows = finShownRows(), docs = finDocs();
   const sum = { total: 0, acc: 0, net: 0, ...Object.fromEntries(FIN_AGES.map(([k]) => [k, 0])) };
   for (const r of rows) { for (const [k] of FIN_AGES) sum[k] += r[k]; sum.total += r.total; sum.acc += r.accSigned; sum.net += r.net; }
   const showAcc = finShowAcc();
@@ -4502,8 +4506,8 @@ function finGo(side, q) {
 }
 function renderFinNet() {
   $("finTableSub").textContent = "Receivable less Payable, by party — click an amount to open that party on its tab";
-  $("finFoot").innerHTML = `<b>Net Off</b> = Accounts Receivable Net Outstanding − Accounts Payable Net Outstanding, party by party. Each Net Outstanding is the one on its own tab (Outstanding Due + Not Due + On Account).
-    Payables are shown as negative amounts, as on the Accounts Payable tab, so Net Off is the two columns added up: a positive Net Off means the party owes us more than we owe it, a negative one (in brackets) means we owe it more.
+  $("finFoot").innerHTML = `<b>Net Off</b> = Accounts Receivable Net Outstanding − Accounts Payable Net Outstanding, party by party. Each Net Outstanding is Outstanding Due + Not Due + On Account, as on its own tab but with the opposite sign.
+    Payables are shown as negative amounts, so Net Off is the two columns added up: a positive Net Off means the party owes us more than we owe it, a negative one (in brackets) means we owe it more.
     Parties are matched by name (a vendor's "-Cr" ending is ignored). Company, From / To and the search apply to both sides.`;
   const rows = finNetRows();
   const sum = rows.reduce((t, r) => (t.ar += r.ar, t.ap += r.ap, t.net += r.net, t), { ar: 0, ap: 0, net: 0 });
@@ -4584,7 +4588,7 @@ $("finXlsx").onclick = () => {
     out.push({ Category: "", Party: "Grand Total", "Net Off": t("net"), "Receivable Net Outstanding": t("ar"), "Payable Net Outstanding": t("ap") });
     return writeXlsx(`SAR_Net_Off_${todayIso()}.xlsx`, [["Net Off", out, [24, 44, 18, 22, 22]]]);
   }
-  const S = FIN_SIDES[fin.side], rows = finRows();
+  const S = FIN_SIDES[fin.side], rows = finShownRows();
   const ar = true, cat = (p) => ({ Category: finGrpLabel(finGroupOf(p)) });   // both sides carry the category
   rows.sort((a, b) => (finGroupOf(a.party) === "ic" ? 1 : 0) - (finGroupOf(b.party) === "ic" ? 1 : 0));
   const accCols = (r) => (finShowAcc() ? { "On Account": +r.accSigned.toFixed(2), "Net Outstanding": +r.net.toFixed(2) } : {});
@@ -4608,7 +4612,7 @@ function accVouchers() {
     .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }
 function renderAccDetail() {
-  const p = fin.drill.party, rows = finRows().filter((r) => !p || r.party === p), dash = '<span class="dash">—</span>';
+  const p = fin.drill.party, rows = finShownRows().filter((r) => !p || r.party === p), dash = '<span class="dash">—</span>';
   const fmtD = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
   const tot = rows.reduce((t, r) => ({ total: t.total + r.total, acc: t.acc + r.accSigned, net: t.net + r.net }), { total: 0, acc: 0, net: 0 });
   const vouchers = accVouchers(), ap = fin.side === "ap";
@@ -4679,7 +4683,7 @@ $("finOverlay").onclick = (e) => { if (e.target === $("finOverlay")) closeFinDoc
 $("fXlsx").onclick = () => {
   const file = `${fin.drill.title.replace(/[^\w]+/g, "_").slice(0, 80)}_${todayIso()}.xlsx`;
   if (!fin.drill.acc) return writeXlsx(file, [["Invoices", finDocRows().map(finDocRow), [40, 22, 20, 12, 12, 8, 12, 14, 14, 14, 18, 22, 10], 3]]);
-  const p = fin.drill.party, rows = finRows().filter((r) => (!p || r.party === p) && (p || r.acc));
+  const p = fin.drill.party, rows = finShownRows().filter((r) => (!p || r.party === p) && (p || r.acc));
   const parties = rows.map((r) => ({ Party: r.party, "Grand Total": +r.total.toFixed(2), "On Account": +r.accSigned.toFixed(2), "Net Outstanding": +r.net.toFixed(2) }));
   const vouchers = accVouchers().map((v) => ({ "Voucher No": v.voucherNo, Type: v.type, Date: v.date ? new Date(v.date + "T00:00") : "", Party: v.party, Reference: v.ref, Narration: v.narration,
     Amount: v.amount, "Knocked off": v.allocated, "On Account": v.onAccount }));
