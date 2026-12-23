@@ -890,7 +890,7 @@ function crmBase(){
     <div class="subnav hidden" id="mrNavSub">
       <a href="/" class="sub" data-page="mr" data-sec="mrDetailsCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>Inventory Details</a>
       <a href="/" class="sub" data-page="mr" data-sec="mrPendCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Billing Pendency</a>
-      <a href="/" class="sub" data-page="mr" data-sec="mrCleanCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s-5 6-5 10a5 5 0 0 0 10 0c0-4-5-10-5-10z"/></svg>Cleaning Costs</a>
+      <a href="/" class="sub" data-page="mr" data-sec="mrCleanCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s-5 6-5 10a5 5 0 0 0 10 0c0-4-5-10-5-10z"/></svg>Depot Costs</a>
     </div>
     <a href="https://connect.sarlogisolutions.com/login?sso=1" id="crmLink" target="_blank" rel="noopener noreferrer" aria-label="SAR CRM (opens in a new tab)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg>
@@ -1297,13 +1297,13 @@ function crmBase(){
   </div>
   <div id="mrClean" class="hidden">   <!-- Cleaning Costs: from the "Cleaning Cost Demo" Google Sheet, not SARFD (user, 9 Dec 2026) -->
     <!-- Rate card (user, 11 Dec 2026): summary cards, Country / Depot / DG filters, Class / Packing Group funnel filters and one list sorted by cost -->
-    <!-- Product rates | Depot tariff (user, 23 Dec 2026) -->
-    <div class="seg cl-views" id="clViews" role="group" aria-label="Cleaning Costs view"><button data-v="product" aria-pressed="true">Product rates</button><button data-v="tariff" aria-pressed="false">Depot tariff</button></div>
+    <!-- Depot Costs (renamed from Cleaning Costs, user 23 Dec 2026): Cleaning Rates | Depot Tariff -->
+    <div class="seg cl-views" id="clViews" role="group" aria-label="Depot Costs view"><button data-v="product" aria-pressed="true">Cleaning Rates</button><button data-v="tariff" aria-pressed="false">Depot Tariff</button></div>
     <div id="clProduct">
     <div class="kpis cl-kpis" id="clKpis"></div>
     <section class="card panel" id="mrCleanCard">
       <div class="tools" style="justify-content:space-between">
-        <div><h2>Cleaning Costs</h2><p class="sub" style="margin-bottom:0" id="clSub">Loading cleaning costs…</p></div>
+        <div><h2>Cleaning Rates</h2><p class="sub" style="margin-bottom:0" id="clSub">Loading cleaning rates…</p></div>
         <div class="tools" style="margin:0">
           <input class="search" id="clQ" placeholder="Search product, depot, country…">
         </div>
@@ -4688,7 +4688,7 @@ $("fXlsx").onclick = () => {
 // ---- Excel helper: sheets = [[name, rows, column widths, date column index?]]
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-// ============================================================ Cleaning Costs (M&R Operations)
+// ============================================================ Depot Costs → Cleaning Rates (M&R Operations; "Cleaning Costs" until 23 Dec 2026)
 // Rows from the "Cleaning Cost Demo" Google Sheet 1WcshgXqvgj8GPBdTGj9dmcYPZYcAoKChSr6HRiyW2Nw (loaded into MongoDB
 // cleaningRates by sarfd_sync.py), not from SARFD (user, 9 Dec 2026). Shown as a rate card (user, 11 Dec 2026): summary cards,
 // Country / Depot / DG filters (with Reset), Class / Packing Group funnel filters in their headings, and one sortable list of product × depot rates, cheapest first; CAS No., UN, Class and Packing Group in their own columns.
@@ -4700,7 +4700,7 @@ async function loadClean() {
     renderClean();
   } catch (e) {
     if (e.message === "signed out" || e.message === "no access") return;
-    $("clErr").textContent = "Could not load cleaning costs: " + e.message; $("clErr").classList.remove("hidden"); $("clSub").textContent = "";
+    $("clErr").textContent = "Could not load cleaning rates: " + e.message; $("clErr").classList.remove("hidden"); $("clSub").textContent = "";
   }
 }
 $("clQ").oninput = (e) => { cl.q = e.target.value; cl.limit = 300; renderClean(); };
@@ -4842,7 +4842,7 @@ function renderClean() {
     + `<td class="loc">${esc(r.show.loc)}</td><td class="ctry">${clFlag(r.country)}${esc(r.show.country)}</td>${costCell(r)}</tr>`).join("");   // sheet columns A–J in sheet order, Country in its own column (user, 15 Dec 2026)
   const th = (key, label, cls = "") => `<th class="${cls}"><button data-sort="${key}">${label}${cl.sort.key === key ? (cl.sort.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
   $("clTable").innerHTML = `<colgroup><col class="c-prod"><col class="c-type"><col class="c-cas"><col class="c-un"><col class="c-cls"><col class="c-pg"><col class="c-depot"><col class="c-loc"><col class="c-ctry"><col class="c-cost"></colgroup><thead><tr>${th("product", "Product")}${th("cat", "Category")}${th("cas", "CAS No.")}${th("un", "UN")}${th("cls", "Class")}${th("pg", "Packing Group")}${th("depot", "Depot")}${th("loc", "Location")}${th("country", "Country")}${th("cost", "Cost (USD)", "rt")}</tr></thead><tbody>`
-    + (body || '<tr><td colspan="10" style="text-align:center;padding:30px;color:#94a3b8">No cleaning costs match these filters</td></tr>') + "</tbody>";
+    + (body || '<tr><td colspan="10" style="text-align:center;padding:30px;color:#94a3b8">No cleaning rates match these filters</td></tr>') + "</tbody>";
   colFilterHead($("clTable"), "clTable");
 
   const at = cl.data.loadedAt ? new Date(cl.data.loadedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -4859,7 +4859,7 @@ $("clTable").onclick = (e) => {
 };
 $("clFoot").onclick = (e) => { if (e.target.id === "clMore") { cl.limit = Infinity; renderClean(); } };
 
-// ============================================================ Cleaning Costs → Depot tariff (user, 23 Dec 2026)
+// ============================================================ Depot Costs → Depot Tariff (user, 23 Dec 2026)
 // The "DEPOT WISE COSTING" sheet with every cost in USD: one row per depot, grouped by country, a column per charge. An admin uploads
 // DEPOT WISE COSTING (USD).xlsx here; the server keeps it in MongoDB depotTariff (not in the repository, which is public).
 const dt = { data: undefined, q: "", country: "", depot: "", group: "all" };
