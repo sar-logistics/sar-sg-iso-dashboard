@@ -319,7 +319,7 @@ async function salesDataset() {
 // (tblContainerRepair.principalName and tblInvoice.principalName are blank for most tanks).
 
 const DEFAULT_PRINCIPAL = "SAR LOGISOLUTIONS PTE. LTD.";
-const MR_SNAPSHOT_ID = "mr-inventory-v21";   // v21: depot country from tblJob only; v20: no On Hire → SAR LOGISOLUTIONS USA INC (as SARFD's Current Inventory report); v18: owners list
+const MR_SNAPSHOT_ID = "mr-inventory-v22";   // v22: depot country from the import BL's POD, else tblJob origin; v20: no On Hire → SAR LOGISOLUTIONS USA INC (as SARFD's Current Inventory report); v18: owners list
 // Dummy depots in SARFD (test entries, not real depots): left out of M&R Operations / Current Tank Inventory (user, 25 Nov 2026)
 const DUMMY_DEPOTS = new Set(["TACOMA DEPOT"]);
 const isDummyDepot = (v) => DUMMY_DEPOTS.has(s(v).toUpperCase());
@@ -491,8 +491,9 @@ async function buildBillingPendency(db, tanks) {
 }
 
 // Depot details for the Tank Inventory report, all from SARFD (key = upper-cased depot / location name):
-//   country       tblJob.originCountryName of jobs whose containerDepotName is the depot, nothing else: tblContainerMovement
-//                 (import BLs, ports) is not used for it (user, 23 Dec 2026); a depot with no such job has no country
+//   country       tblBL.podCountryName of the import BLs of tanks moved into the depot (tblContainerMovement.importBlNo),
+//                 else tblJob.originCountryName of jobs whose containerDepotName is the depot. BL first: a depot can ship out
+//                 through a neighbouring country (HTC CONTAINER SERVICES, Belgium, via Rotterdam; user, 23 Dec 2026)
 //   port          tblJob.polName of the depot's jobs, else where its empty tanks come in from (tblContainerMovement)
 //   agent         tblContainerMovement.agentName of movements into the depot
 //   billingParty  tblInvoice.billingPartyName of invoices with that depotName
@@ -507,13 +508,17 @@ const INBOUND = ["PORT TO DEPOT EMPTY", "EMPTY RECEIVED FROM CONSIGNEE", "DEPOT 
 
 async function buildDepots(db) {
   const group = (k, v) => ({ $group: { _id: { k: k, v: v }, n: { $sum: 1 } } });
-  const [jobDepot, inbound, agents, billing] = await Promise.all([
+  const [jobDepot, inbound, agents, billing, importBls, blCountry] = await Promise.all([
     db.collection("tblJob").aggregate([{ $match: { containerDepotName: { $nin: [null, ""] } } },
       { $group: { _id: { k: "$containerDepotName", c: "$originCountryName", p: "$polName" }, n: { $sum: 1 } } }]).toArray(),
     db.collection("tblContainerMovement").aggregate([{ $match: { activityName: { $in: INBOUND }, deletedNo: { $exists: false } } },
       group("$toLocationName", "$fromLocationName")]).toArray(),
     db.collection("tblContainerMovement").aggregate([{ $match: { deletedNo: { $exists: false } } }, group("$toLocationName", "$agentName")]).toArray(),
     db.collection("tblInvoice").aggregate([{ $match: { depotName: { $nin: [null, ""] } } }, group("$depotName", "$billingPartyName")]).toArray(),
+    db.collection("tblContainerMovement").aggregate([{ $match: { importBlNo: { $nin: [null, ""] }, deletedNo: { $exists: false } } },
+      group("$toLocationName", "$importBlNo")]).toArray(),
+    db.collection("tblBL").aggregate([{ $match: { blNo: { $nin: [null, ""] }, podCountryName: { $nin: [null, ""] } } },
+      { $group: { _id: "$blNo", c: { $first: "$podCountryName" } } }]).toArray(),
   ]);
 
   // tallies: key -> value -> count
@@ -527,18 +532,20 @@ async function buildDepots(db) {
     const from = (v) => [...b].reduce((a, [x, n]) => a + (locKey(x) === locKey(v) ? n : 0), 0);
     return tied.reduce((best, v) => (from(v) > from(best) ? v : best));
   };
-  const country = tally(), jobPort = tally(), fromPort = tally(), agent = tally(), bill = tally();
+  const country = tally(), blCtry = tally(), jobPort = tally(), fromPort = tally(), agent = tally(), bill = tally();
   for (const r of jobDepot) { add(country, r._id.k, cleanCountry(r._id.c), r.n); add(jobPort, r._id.k, r._id.p, r.n); }
+  const podOf = new Map(blCountry.map((b) => [locKey(b._id), cleanCountry(b.c)]));
+  for (const r of importBls) add(blCtry, r._id.k, podOf.get(locKey(r._id.v)), r.n);
   for (const r of inbound) if (locKey(r._id.v) !== locKey(r._id.k) && !/^SUB LEASE/i.test(s(r._id.v))) add(fromPort, r._id.k, r._id.v, r.n);
   for (const r of agents) add(agent, r._id.k, r._id.v, r.n);
   for (const r of billing) add(bill, r._id.k, cleanParty(r._id.v), r.n);
 
-  const keys = new Set([...country.keys(), ...jobPort.keys(), ...fromPort.keys(), ...agent.keys(), ...bill.keys()]);
+  const keys = new Set([...country.keys(), ...blCtry.keys(), ...jobPort.keys(), ...fromPort.keys(), ...agent.keys(), ...bill.keys()]);
   const out = {};
   for (const k of keys) {
     // job POL; a tie goes to the port the depot's empty returns come from (QUANTIX - SAVVANNAH: 1 Charleston, 1 Savannah job → Savannah; user, 8 Dec 2026)
     const port = topTie(jobPort, k, fromPort) || top(fromPort, k);
-    out[k] = { country: top(country, k), port, agent: top(agent, k), billingParty: top(bill, k) };
+    out[k] = { country: top(blCtry, k) || top(country, k), port, agent: top(agent, k), billingParty: top(bill, k) };
   }
   // blanks: most common value among similar depots (see above)
   const commonBy = (field, by) => {
