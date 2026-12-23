@@ -403,6 +403,21 @@
   @media (max-width: 640px) { .kpis.cl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .cl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 12px; }
   .cl-filters .f select { min-width: 180px; max-width: 280px; }
+  /* Depot tariff (user, 23 Dec 2026) */
+  .cl-views { width: max-content; margin-bottom: 14px; }
+  .dt-table th, .dt-table td { font-family: "Plus Jakarta Sans", sans-serif; padding: 8px 10px; }
+  .dt-table th { white-space: normal; vertical-align: bottom; font-size: 11px; }
+  .dt-table th:first-child, .dt-table td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); z-index: 1; min-width: 210px; }
+  .dt-table thead th:first-child { z-index: 3; background: var(--thead); }
+  .dt-table td.amt { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.5px; }
+  .dt-table td.amt i { font-style: normal; color: var(--ink-faint); margin-left: 2px; }
+  .dt-table .dname { font-weight: 700; } .dt-table .dcity { font-size: 11.5px; color: var(--ink-faint); margin-top: 1px; }
+  .dt-table tr.dt-grp td { background: #F7F9FC; font-weight: 800; font-size: 11.5px; letter-spacing: .3px; color: var(--ink-soft); text-align: left; }
+  .dt-table tr.dt-grp td:first-child { background: #F7F9FC; }
+  .dt-table .na { color: #CBD5E1; }
+  .dt-tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .dt-tag.msds { background: #FEF3C7; color: #92700C; } .dt-tag.pkg { background: #E3EBFD; color: #3255B5; }
+  .dt-note { font-size: 11.5px; color: var(--ink-soft); white-space: normal; min-width: 120px; display: inline-block; text-align: right; }
   /* Country menu with flags (a <select> can't show images) */
   .cl-dd { position: relative; display: flex; align-items: center; gap: 9px; font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--accent); }
   .cl-dd-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; min-width: 190px; max-width: 280px; padding: 0 34px 0 14px; border: 1px solid var(--line); border-radius: 999px;
@@ -1282,6 +1297,9 @@ function crmBase(){
   </div>
   <div id="mrClean" class="hidden">   <!-- Cleaning Costs: from the "Cleaning Cost Demo" Google Sheet, not SARFD (user, 9 Dec 2026) -->
     <!-- Rate card (user, 11 Dec 2026): summary cards, Country / Depot / DG filters, Class / Packing Group funnel filters and one list sorted by cost -->
+    <!-- Product rates | Depot tariff (user, 23 Dec 2026) -->
+    <div class="seg cl-views" id="clViews" role="group" aria-label="Cleaning Costs view"><button data-v="product" aria-pressed="true">Product rates</button><button data-v="tariff" aria-pressed="false">Depot tariff</button></div>
+    <div id="clProduct">
     <div class="kpis cl-kpis" id="clKpis"></div>
     <section class="card panel" id="mrCleanCard">
       <div class="tools" style="justify-content:space-between">
@@ -1302,6 +1320,33 @@ function crmBase(){
       <div class="tbl-wrap" style="max-height:max(560px, calc(100vh - 330px))"><table class="cl-rate" id="clTable"></table></div>
       <p class="foot" id="clFoot" style="margin:10px 0 0"></p>
     </section>
+    </div>
+    <!-- Depot tariff: the DEPOT WISE COSTING sheet in USD, one row per depot grouped by country (user, 23 Dec 2026) -->
+    <div id="clTariff" class="hidden">
+    <div class="kpis cl-kpis" id="dtKpis"></div>
+    <section class="card panel">
+      <div class="tools" style="justify-content:space-between">
+        <div><h2>Depot Tariff</h2><p class="sub" style="margin-bottom:0" id="dtSub">Loading the depot tariff…</p></div>
+        <div class="tools" style="margin:0">
+          <input class="search" id="dtQ" placeholder="Search depot, city, country…">
+          <button class="btn hidden" id="dtUpload" type="button" title="Admins: upload DEPOT WISE COSTING (USD).xlsx to replace the tariff">Upload tariff</button>
+          <input type="file" id="dtFile" accept=".xlsx,.xls" hidden>
+        </div>
+      </div>
+      <div class="cl-filters">
+        <div class="cl-dd"><span>Country</span>
+          <button type="button" class="cl-dd-btn" id="dtCountry" aria-haspopup="listbox" aria-expanded="false"></button>
+          <div class="cl-dd-list hidden" id="dtCountryList" role="listbox" aria-label="Country"></div></div>
+        <label class="f">Depot <select id="dtDepot" aria-label="Depot"></select></label>
+        <button class="btn" id="dtReset" type="button" style="display:inline-flex;align-items:center;gap:5px" title="Clear the Country and Depot filters and the search"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
+        <div class="seg" id="dtGroup" role="group" aria-label="Charges"><button data-g="all" aria-pressed="true">All charges</button><button data-g="clean" aria-pressed="false">Cleaning only</button><button data-g="tests" aria-pressed="false">Tests</button></div>
+      </div>
+      <div class="alert hidden" id="dtErr" role="alert"></div>
+      <div class="ok-msg hidden" id="dtOk" role="status"></div>
+      <div class="tbl-wrap" style="max-height:max(560px, calc(100vh - 330px))"><table class="dt-table" id="dtTable"></table></div>
+      <p class="foot" id="dtFoot" style="margin:10px 0 0"></p>
+    </section>
+    </div>
   </div>
   </div>
 </main>
@@ -2149,7 +2194,7 @@ async function loadData(withUser) {
     $("refreshBtn").disabled = false;
   }
 }
-$("refreshBtn").onclick = () => (currentPage === "mr" ? (mrSec === "mrCleanCard" ? loadClean() : loadMr()) : currentPage === "inv" ? loadInv(true) : currentPage === "dep" ? loadDep() : currentPage === "fin" ? loadFin() : currentPage === "quo" ? loadQuo() : currentPage === "tu" ? loadTu() : loadData(false));
+$("refreshBtn").onclick = () => (currentPage === "mr" ? (mrSec === "mrCleanCard" ? (cl.view === "tariff" ? loadTariff() : loadClean()) : loadMr()) : currentPage === "inv" ? loadInv(true) : currentPage === "dep" ? loadDep() : currentPage === "fin" ? loadFin() : currentPage === "quo" ? loadQuo() : currentPage === "tu" ? loadTu() : loadData(false));
 
 // ============================================================ filter bar
 $("views").innerHTML = VIEWS.map(([v, l]) => `<option value="${v}">${l === "Custom Range" ? "Custom View" : `${l} View`}</option>`).join("");
@@ -4647,7 +4692,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 // Rows from the "Cleaning Cost Demo" Google Sheet 1WcshgXqvgj8GPBdTGj9dmcYPZYcAoKChSr6HRiyW2Nw (loaded into MongoDB
 // cleaningRates by sarfd_sync.py), not from SARFD (user, 9 Dec 2026). Shown as a rate card (user, 11 Dec 2026): summary cards,
 // Country / Depot / DG filters (with Reset), Class / Packing Group funnel filters in their headings, and one sortable list of product × depot rates, cheapest first; CAS No., UN, Class and Packing Group in their own columns.
-const cl = { data: null, q: "", country: "", depot: "", type: "", sort: { key: "cost", dir: 1 }, limit: 300 };
+const cl = { data: null, view: "product", q: "", country: "", depot: "", type: "", sort: { key: "cost", dir: 1 }, limit: 300 };
 async function loadClean() {
   $("clErr").classList.add("hidden");
   try {
@@ -4813,6 +4858,181 @@ $("clTable").onclick = (e) => {
   renderClean();
 };
 $("clFoot").onclick = (e) => { if (e.target.id === "clMore") { cl.limit = Infinity; renderClean(); } };
+
+// ============================================================ Cleaning Costs → Depot tariff (user, 23 Dec 2026)
+// The "DEPOT WISE COSTING" sheet with every cost in USD: one row per depot, grouped by country, a column per charge. An admin uploads
+// DEPOT WISE COSTING (USD).xlsx here; the server keeps it in MongoDB depotTariff (not in the repository, which is public).
+const dt = { data: undefined, q: "", country: "", depot: "", group: "all" };
+const DT_COLS = [["nonhaz", "Cleaning<br>Non-Haz"], ["haz", "Cleaning<br>Haz"], ["sticky", "Cleaning Highly<br>Haz / Sticky"], ["survey", "Cleaning<br>Survey"], ["lolo", "LOLO"],
+  ["leak", "Leak<br>Test"], ["gasket", "Manlid<br>Gasket"], ["storage", "Storage<br>/ Day"], ["free", "Free<br>Days"], ["t25", "2.5-Year<br>Test"], ["t5", "5-Year<br>Test"], ["manhour", "Man-<br>Hour"]];
+const DT_GROUPS = { all: DT_COLS.map(([k]) => k), clean: ["nonhaz", "haz", "sticky", "survey", "lolo", "storage", "free"], tests: ["leak", "gasket", "t25", "t5", "manhour"] };
+// sheet row labels → charge keys (the order matters: "CLEANING COST HAZ" after NON-HAZ, "5 YEAR" after "2.5 YEAR")
+const DT_LABELS = [[/^CLEANING COST NON/i, "nonhaz"], [/^CLEANING COST HIGHLY/i, "sticky"], [/^CLEANING COST HAZ/i, "haz"], [/^CLEANING SURVEY/i, "survey"], [/^LOLO/i, "lolo"],
+  [/^LEAK/i, "leak"], [/^MANLID/i, "gasket"], [/^STORAGE/i, "storage"], [/^FREE DAYS/i, "free"], [/^2\.5 YEAR/i, "t25"], [/^5 YEAR/i, "t5"], [/^MAN\s*HOUR/i, "manhour"]];
+const dtKey = (label) => DT_LABELS.find(([re]) => re.test(String(label || "").trim()))?.[1];
+const DT_US_CITIES = /^(CHICAGO|NEW JERSEY|HOUSTON|NEW ORLEANS|CINCINNATI|CHARLESTON|TOLEDO \/ DETROIT|SAVANNAH|KANSAS|LINDEN)$/i;
+const dtTitle = (t) => String(t).toLowerCase().replace(/\b[a-z]/g, (x) => x.toUpperCase()).replace(/\b(Uae|Usa|Uk)\b/g, (x) => x.toUpperCase());
+
+async function loadTariff() {
+  $("dtErr").classList.add("hidden");
+  $("dtUpload").classList.toggle("hidden", !isAdmin());
+  try { dt.data = await api("/api/mongo", { dataset: "depotTariff" }); renderTariff(); }
+  catch (e) {
+    if (e.message === "signed out" || e.message === "no access") return;
+    $("dtErr").textContent = "Could not load the depot tariff: " + e.message; $("dtErr").classList.remove("hidden"); $("dtSub").textContent = "";
+  }
+}
+function setCleanView(v) {
+  cl.view = v;
+  for (const b of $("clViews").children) b.setAttribute("aria-pressed", b.dataset.v === v);
+  $("clProduct").classList.toggle("hidden", v !== "product"); $("clTariff").classList.toggle("hidden", v !== "tariff");
+  if (v === "tariff" && dt.data === undefined) loadTariff();
+}
+$("clViews").onclick = (e) => { const b = e.target.closest("button"); if (b) setCleanView(b.dataset.v); };
+$("dtQ").oninput = (e) => { dt.q = e.target.value; renderTariff(); };
+$("dtDepot").onchange = (e) => { dt.depot = e.target.value; renderTariff(); };
+$("dtGroup").onclick = (e) => { const b = e.target.closest("button"); if (b) { dt.group = b.dataset.g; renderTariff(); } };
+$("dtReset").onclick = () => { Object.assign(dt, { q: "", country: "", depot: "" }); $("dtQ").value = ""; renderTariff(); };
+function dtCountryMenu(open) {
+  $("dtCountryList").classList.toggle("hidden", !open); $("dtCountry").setAttribute("aria-expanded", open);
+  if (open) ($("dtCountryList").querySelector('[aria-selected="true"]') || $("dtCountryList").firstElementChild)?.focus();
+}
+$("dtCountry").onclick = () => dtCountryMenu($("dtCountryList").classList.contains("hidden"));
+$("dtCountryList").onclick = (e) => {
+  const b = e.target.closest("[data-c]"); if (!b) return;
+  dt.country = b.dataset.c; dt.depot = ""; dtCountryMenu(false); $("dtCountry").focus(); renderTariff();
+};
+$("dtCountryList").onkeydown = (e) => {
+  const items = [...$("dtCountryList").children], i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus(); }
+  if (e.key === "Escape") { e.stopPropagation(); dtCountryMenu(false); $("dtCountry").focus(); }
+};
+document.addEventListener("click", (e) => { if (!e.target.closest(".cl-dd")) dtCountryMenu(false); });
+
+const dtMoney = (n) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function dtCell(x, k) {
+  if (!x) return '<td class="na">–</td>';
+  const tip = x.orig ? ` title="${esc(`In the sheet: ${x.orig}`)}"` : "";
+  if (x.n != null) {
+    if (k === "free") return `<td class="amt"${tip}>${n0(x.n)}</td>`;
+    const fx = /\b(INR|MYR|EUR)\b/i.test(x.orig || "");   // converted from another currency
+    return `<td class="amt"${tip}>${dtMoney(x.n)}${fx ? "<i>*</i>" : ""}</td>`;
+  }
+  const t = x.text;
+  if (/msds/i.test(t)) return `<td title="${esc(t)}"><span class="dt-tag msds">MSDS quote</span></td>`;
+  if (/package with cleaning|included in|included with/i.test(t)) return `<td title="${esc(t)}"><span class="dt-tag pkg">In package</span></td>`;
+  if (t === "-") return '<td class="na">–</td>';
+  return `<td${tip}><span class="dt-note">${esc(t)}</span></td>`;
+}
+function renderTariff() {
+  if (dt.data === undefined) return;
+  const all = dt.data?.depots || [];
+  $("dtUpload").classList.toggle("hidden", !isAdmin());
+  if (!all.length) {
+    $("dtKpis").innerHTML = "";
+    $("dtSub").textContent = "No depot tariff yet";
+    $("dtTable").innerHTML = `<tbody><tr><td style="text-align:center;padding:36px;color:#94a3b8;white-space:normal">${isAdmin() ? "Click <b>Upload tariff</b> and choose DEPOT WISE COSTING (USD).xlsx." : "An admin needs to upload the depot tariff."}</td></tr></tbody>`;
+    $("dtFoot").textContent = ""; return;
+  }
+  // filters: Country (with flags) → Depot; search matches depot, city and country
+  const countries = [...new Set(all.map((d) => d.country))].sort();
+  if (dt.country && !countries.includes(dt.country)) dt.country = "";
+  $("dtCountry").innerHTML = dt.country ? `${clFlag(dt.country)}<span>${esc(dt.country)}</span>` : "<span>All countries</span>";
+  $("dtCountry").setAttribute("aria-label", `Country: ${dt.country || "All countries"}`);
+  $("dtCountryList").innerHTML = [["", "All countries"], ...countries.map((c) => [c, c])]
+    .map(([c, l]) => `<button type="button" role="option" data-c="${esc(c)}" aria-selected="${dt.country === c}">${c ? clFlag(c) : '<span class="cl-flag none" aria-hidden="true">🌐</span>'}${esc(l)}</button>`).join("");
+  const inCountry = all.filter((d) => !dt.country || d.country === dt.country);
+  const dkey = (d) => `${d.country}|${d.city}|${d.depot}`;
+  if (dt.depot && !inCountry.some((d) => dkey(d) === dt.depot)) dt.depot = "";
+  $("dtDepot").innerHTML = '<option value="">All depots</option>' + inCountry.map((d) => [dkey(d), d.depot + (d.city ? ` (${d.city})` : "")]).sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([k, l]) => `<option value="${esc(k)}"${dt.depot === k ? " selected" : ""}>${esc(l)}</option>`).join("");
+  for (const b of $("dtGroup").children) b.setAttribute("aria-pressed", b.dataset.g === dt.group);
+  const q = dt.q.trim().toLowerCase();
+  const rows = inCountry.filter((d) => (!dt.depot || dkey(d) === dt.depot) && (!q || [d.depot, d.city, d.country].some((v) => (v || "").toLowerCase().includes(q))))
+    .sort((a, b) => a.country.localeCompare(b.country) || a.city.localeCompare(b.city) || a.depot.localeCompare(b.depot));
+
+  // summary cards for the depots shown
+  const nums = (k) => rows.map((d) => d.v[k]?.n).filter((n) => n != null).sort((a, b) => a - b);
+  const med = (a) => (a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null);
+  const usd0 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+  const nonhaz = nums("nonhaz"), haz = nums("haz"), nCtry = new Set(rows.map((d) => d.country)).size;
+  const nMsds = rows.filter((d) => /msds/i.test(d.v.nonhaz?.text || "")).length;
+  const card = (label, val, note, color) => `<div class="kpi" style="border-top-color:${color}"><div class="lbl">${label}</div><div class="val">${val}</div><div class="note muted">${note}</div></div>`;
+  $("dtKpis").innerHTML = card("Depots", n0(rows.length), `in ${n0(nCtry)} countr${nCtry === 1 ? "y" : "ies"}`, "#1E3A8A")
+    + card("Median Cleaning · Non-Haz", nonhaz.length ? usd0(med(nonhaz)) : "–", nonhaz.length ? `range ${usd0(nonhaz[0])} – ${usd0(nonhaz.at(-1))}` : "no prices", "#1F8A4C")
+    + card("Median Cleaning · Haz", haz.length ? usd0(med(haz)) : "–", haz.length ? `range ${usd0(haz[0])} – ${usd0(haz.at(-1))}` : "no prices", "#D98E04")
+    + card("Priced on MSDS", n0(nMsds), "depots quote per product", "#C24A2E");
+  $("dtSub").textContent = `Every depot's standard charges in USD · ${n0(rows.length)} depot${rows.length === 1 ? "" : "s"}`;
+
+  // the table: a country row, then its depots
+  const keys = DT_GROUPS[dt.group], cols = DT_COLS.filter(([k]) => keys.includes(k));
+  let body = "", last = null;
+  for (const d of rows) {
+    if (d.country !== last) {
+      const n = rows.filter((x) => x.country === d.country).length;
+      body += `<tr class="dt-grp"><td>${clFlag(d.country)} ${esc(d.country.toUpperCase())} · ${n} depot${n === 1 ? "" : "s"}</td><td colspan="${cols.length}"></td></tr>`;
+      last = d.country;
+    }
+    body += `<tr><td><div class="dname">${esc(d.depot)}</div>${d.city ? `<div class="dcity">${esc(d.city)}</div>` : ""}</td>${cols.map(([k]) => dtCell(d.v[k], k)).join("")}</tr>`;
+  }
+  $("dtTable").innerHTML = `<thead><tr><th>Depot</th>${cols.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>`
+    + (body || `<tr><td colspan="${cols.length + 1}" style="text-align:center;padding:30px;color:#94a3b8">No depots match these filters</td></tr>`) + "</tbody>";
+  const at = dt.data.uploadedAt ? new Date(dt.data.uploadedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  $("dtFoot").textContent = `All amounts in USD; * = converted from INR / MYR / EUR (hover any amount for the sheet's own value). MSDS quote = priced per product from its MSDS; In package = included in the cleaning price.`
+    + (dt.data.rateNote ? ` ${dt.data.rateNote}` : "") + ` Source: ${dt.data.source || "DEPOT WISE COSTING"}${at ? `, uploaded ${at}` : ""}${dt.data.uploadedBy ? ` by ${dt.data.uploadedBy}` : ""}.`;
+}
+
+// ---- admin upload: DEPOT WISE COSTING (USD).xlsx → depots (sheet "Depot costs (USD)"; originals from "Conversion log")
+$("dtUpload").onclick = () => { $("dtFile").value = ""; $("dtFile").click(); };
+$("dtFile").onchange = async () => {
+  const file = $("dtFile").files[0]; if (!file) return;
+  $("dtErr").classList.add("hidden"); $("dtOk").classList.add("hidden");
+  try {
+    if (!window.XLSX) throw new Error("the Excel library is still loading — try again in a moment");
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const ws = wb.Sheets["Depot costs (USD)"];
+    if (!ws) throw new Error('this workbook has no "Depot costs (USD)" sheet — upload DEPOT WISE COSTING (USD).xlsx');
+    const a = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+    const find = (re) => a.findIndex((r) => re.test(String(r?.[0] || "").trim()));
+    const rCountry = find(/^Country/i), rDepot = find(/^Depot Service Charge/i), rCur = find(/^Original currency/i);
+    if (rCountry < 0 || rDepot < 0) throw new Error("couldn't find the Country and Depot rows");
+    const chargeRows = a.map((r, i) => [i, dtKey(r?.[0])]).filter(([, k]) => k);
+    // the sheet's own value of each converted / tidied cell, from the Conversion log: depot|charge → "6000.0 INR"
+    const orig = new Map();
+    const logWs = wb.Sheets["Conversion log"];
+    if (logWs) for (const r of XLSX.utils.sheet_to_json(logWs, { defval: "" })) {
+      const k = dtKey(r["Charge"]); if (!k || !r["Depot"]) continue;
+      const ov = String(r["Original value"]).trim(), oc = String(r["Original currency"]).trim();
+      orig.set(`${String(r["Depot"]).trim()}|${k}`, !oc || new RegExp(`\\b${oc}\\b|${oc === "EUR" ? "€|Eur" : oc === "USD" ? "\\$" : "^$"}`, "i").test(ov) ? ov : `${ov} ${oc}`);
+    }
+    let region = "";
+    const depots = [];
+    for (let c = 1; c < (a[rDepot] || []).length; c++) {
+      if (a[rCountry]?.[c]) region = String(a[rCountry][c]).trim();   // merged country cells: carry the name across its depots
+      const name = String(a[rDepot]?.[c] ?? "").trim(); if (!name) continue;
+      const us = DT_US_CITIES.test(region);
+      const d = { country: us ? "USA" : dtTitle(region), city: us ? dtTitle(region) : "", depot: dtTitle(name), cur: String(a[rCur]?.[c] ?? "").trim(), v: {} };
+      for (const [r, k] of chargeRows) {
+        const val = a[r]?.[c]; if (val == null || String(val).trim() === "") continue;
+        const o = orig.get(`${name}|${k}`);
+        d.v[k] = typeof val === "number" ? { n: val } : { text: String(val).trim() };
+        if (o) d.v[k].orig = o;
+      }
+      depots.push(d);
+    }
+    if (!depots.length) throw new Error("no depots found");
+    const notes = wb.Sheets["Rates & notes"] ? XLSX.utils.sheet_to_json(wb.Sheets["Rates & notes"], { header: 1, defval: "" }).map((r) => String(r[0] || "")) : [];
+    const all = notes.join(" "), m = (re) => (all.match(re) || [])[1];
+    const [date, inr, myr, eur] = [m(/rates of (\d{4}-\d{2}-\d{2})/), m(/1 USD = ([\d.]+) INR/), m(/1 USD = ([\d.]+) MYR/), m(/1 EUR = ([\d.]+) USD/)];
+    const rateNote = date && inr ? `Rates: ECB ${date}, $1 = ₹${(+inr).toFixed(2)}${myr ? ` = RM${(+myr).toFixed(2)}` : ""}${eur ? `, €1 = $${(+eur).toFixed(3)}` : ""}.` : "";
+    dt.data = await api("/api/mongo", { action: "saveDepotTariff", depots, source: file.name, rateNote });
+    $("dtOk").textContent = `Depot tariff updated: ${depots.length} depots from ${file.name}.`; $("dtOk").classList.remove("hidden");
+    renderTariff();
+  } catch (e) {
+    if (e.message === "signed out" || e.message === "no access") return;
+    $("dtErr").textContent = "Could not upload the depot tariff: " + e.message; $("dtErr").classList.remove("hidden");
+  }
+};
 function writeXlsx(file, sheets) {
   if (!window.XLSX) { alert("The Excel library is still loading — try again in a moment."); return; }
   const wb = XLSX.utils.book_new();

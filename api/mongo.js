@@ -10,6 +10,8 @@
 //   Role "finance" may only ask for me, finance and financeRemarks; role "mr" only me and mr; role "ops" only me, sales (Detention &
 //   Demurrage lines only), deploy, tanks, mr, invTrend and invTrendDay; everything else is refused (403 report_only).
 //   POST /api/mongo  { dataset: "financeRemarks" } -> remarks per party (signed in)
+//   POST /api/mongo  { dataset: "depotTariff" } -> the depot tariff in USD, or null (signed in; M&R users too)
+//   POST /api/mongo  { action: "saveDepotTariff", depots, source, rateNote } -> replaces the depot tariff  (admins)
 //   POST /api/mongo  { action: "saveFinanceRemark", side: "ar"|"ap", party, remark?, onAccount? } -> remarks  (admins;
 //                    onAccount: number = amount received / paid on account, null = clear and use SARFD's figure)
 //   POST /api/mongo  { dataset: "me" }    -> { email, name, role }        (signed in; login: true also records a sign-in)
@@ -54,7 +56,7 @@ export class HttpError extends Error {
 // Roles limited to one report: they may only ask for these data sets (plus "me").
 // Current Tank Inventory Status is open to every role (user, 16 Dec 2026): it needs mr + invTrend + invTrendDay.
 const INV_SETS = ["mr", "invTrend", "invTrendDay"];
-const SINGLE_REPORT = { finance: ["finance", "financeRemarks", ...INV_SETS], mr: ["cleaning", ...INV_SETS], ops: ["sales", "deploy", "tanks", "mr", "invTrend", "invTrendDay"] };
+const SINGLE_REPORT = { finance: ["finance", "financeRemarks", ...INV_SETS], mr: ["cleaning", "depotTariff", ...INV_SETS], ops: ["sales", "deploy", "tanks", "mr", "invTrend", "invTrendDay"] };
 // Role "ops" (Admin Panel → Operations, user 15 Dec 2026): Current Tank Inventory Status, Tank Insights (Tank Deployment, Tank
 // Utilisation), M&R Operations → Inventory Details, and Performance → Billing Details with only the Detention & Demurrage, Tank Rent, Lease Rent and Agency & Other Charges baskets
 // (user, 16 Dec 2026; no other sales line leaves the server).
@@ -1405,6 +1407,36 @@ async function cleaningDataset() {
   return { rows, loadedAt: loadedAt ? new Date(loadedAt).toISOString() : null, rates };
 }
 
+// ---------------------------------------------------------------- Depot tariff (Cleaning Costs → Depot tariff)
+// The "DEPOT WISE COSTING" sheet with every cost in USD (user, 23 Dec 2026), uploaded by an admin from the dashboard and kept in
+// MongoDB depotTariff, not in this repository (it is public). One document { _id: "current", depots, source, rateNote, uploadedAt, uploadedBy };
+// depots: [{ country, city, depot, cur, v: { <charge>: { n } | { text }, with orig = the sheet's own value when it was converted } }].
+const TARIFF_KEYS = ["nonhaz", "haz", "sticky", "survey", "lolo", "leak", "gasket", "storage", "free", "t25", "t5", "manhour"];
+async function depotTariffDataset() {
+  return (await getDb()).collection("depotTariff").findOne({ _id: "current" }, { projection: { _id: 0 } });
+}
+async function saveDepotTariff(body, user) {
+  requireAdmin(user);
+  if (!Array.isArray(body.depots) || !body.depots.length || body.depots.length > 500) throw new HttpError(400, "depots must be a list of 1 to 500 depots");
+  const t = (v, n) => s(v).slice(0, n);
+  const depots = body.depots.map((d) => {
+    const v = {};
+    for (const k of TARIFF_KEYS) {
+      const x = d?.v?.[k]; if (!x || typeof x !== "object") continue;
+      const n = Number(x.n), orig = t(x.orig, 200);
+      if (x.n !== null && x.n !== "" && Number.isFinite(n) && Math.abs(n) < 1e7) v[k] = { n: Math.round(n * 100) / 100 };
+      else if (t(x.text, 300)) v[k] = { text: t(x.text, 300) };
+      else continue;
+      if (orig) v[k].orig = orig;
+    }
+    return { country: t(d?.country, 60), city: t(d?.city, 60), depot: t(d?.depot, 100), cur: t(d?.cur, 8), v };
+  }).filter((d) => d.depot);
+  if (!depots.length) throw new HttpError(400, "No depots found");
+  const doc = { depots, source: t(body.source, 200), rateNote: t(body.rateNote, 300), uploadedAt: new Date(), uploadedBy: user.email };
+  await (await getDb()).collection("depotTariff").replaceOne({ _id: "current" }, doc, { upsert: true });
+  return doc;
+}
+
 // ---------------------------------------------------------------- BL movements (Trade Lane Detail)
 // Tank movements on one BL, from SARFD tblContainerMovement (export or import BL = the BL), oldest first per tank.
 // Rows: [tank, activity, date-time, from, to, vessel, voyage]
@@ -1446,6 +1478,8 @@ export async function runRequest(body, user) {
   if (body.dataset === "blMoves") return blMoves(body);
   if (body.dataset === "mr") return mrDataset();
   if (body.dataset === "cleaning") return cleaningDataset();
+  if (body.dataset === "depotTariff") return depotTariffDataset();
+  if (body.action === "saveDepotTariff") return saveDepotTariff(body, user);
   if (body.dataset === "deploy") return deployDataset();
   if (body.dataset === "quotations") return quotationsDataset();
   if (body.dataset === "tanks") return tankStatusDataset();
