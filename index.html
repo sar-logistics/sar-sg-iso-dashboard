@@ -411,6 +411,7 @@
   .dt-table thead th:first-child { z-index: 3; background: var(--thead); }
   .dt-table td.amt { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.5px; }
   .dt-table td.amt i { font-style: normal; color: var(--ink-faint); margin-left: 2px; }
+  .dt-table th.dt-total, .dt-table td.dt-total { background: #F0F4FF; font-weight: 800; }
   .dt-table .dname { font-weight: 700; } .dt-table .dcity { font-size: 11.5px; color: var(--ink-faint); margin-top: 1px; }
   .dt-table tr.dt-grp td { background: #F7F9FC; font-weight: 800; font-size: 11.5px; letter-spacing: .3px; color: var(--ink-soft); text-align: left; }
   .dt-table tr.dt-grp td:first-child { background: #F7F9FC; }
@@ -4869,6 +4870,18 @@ const DT_GROUPS = { all: DT_COLS.map(([k]) => k), clean: ["nonhaz", "haz", "stic
 // sheet row labels → charge keys (the order matters: "CLEANING COST HAZ" after NON-HAZ, "5 YEAR" after "2.5 YEAR")
 const DT_LABELS = [[/^CLEANING COST NON/i, "nonhaz"], [/^CLEANING COST HIGHLY/i, "sticky"], [/^CLEANING COST HAZ/i, "haz"], [/^CLEANING SURVEY/i, "survey"], [/^LOLO/i, "lolo"],
   [/^LEAK/i, "leak"], [/^MANLID/i, "gasket"], [/^STORAGE/i, "storage"], [/^FREE DAYS/i, "free"], [/^2\.5 YEAR/i, "t25"], [/^5 YEAR/i, "t5"], [/^MAN\s*HOUR/i, "manhour"]];
+// Estimated Total (user, 23 Dec 2026): every amount in the depot's row added up — all charges, whatever the Charges switch shows;
+// free days are not money, and text (MSDS quote, In package, ranges, notes) can't be added, so the hover lists what was left out
+function dtTotal(d) {
+  let sum = 0, n = 0; const left = [];
+  for (const [k, label] of DT_COLS) {
+    if (k === "free") continue;
+    const x = d.v[k]; if (!x) continue;
+    if (x.n != null) { sum += x.n; n++; }
+    else if (x.text && x.text !== "-" && !/^n\/a$/i.test(x.text)) left.push(`${label.replace(/<br>/g, " ")}: ${/msds/i.test(x.text) ? "MSDS quote" : /package with cleaning|included in|included with/i.test(x.text) ? "in package" : x.text}`);
+  }
+  return { sum: Math.round(sum * 100) / 100, n, left };
+}
 const dtKey = (label) => DT_LABELS.find(([re]) => re.test(String(label || "").trim()))?.[1];
 const DT_US_CITIES = /^(CHICAGO|NEW JERSEY|HOUSTON|NEW ORLEANS|CINCINNATI|CHARLESTON|TOLEDO \/ DETROIT|SAVANNAH|KANSAS|LINDEN)$/i;
 const dtTitle = (t) => String(t).toLowerCase().replace(/\b[a-z]/g, (x) => x.toUpperCase()).replace(/\b(Uae|Usa|Uk)\b/g, (x) => x.toUpperCase());
@@ -4970,15 +4983,18 @@ function renderTariff() {
   for (const d of rows) {
     if (d.country !== last) {
       const n = rows.filter((x) => x.country === d.country).length;
-      body += `<tr class="dt-grp"><td>${clFlag(d.country)} ${esc(d.country.toUpperCase())} · ${n} depot${n === 1 ? "" : "s"}</td><td colspan="${cols.length}"></td></tr>`;
+      body += `<tr class="dt-grp"><td>${clFlag(d.country)} ${esc(d.country.toUpperCase())} · ${n} depot${n === 1 ? "" : "s"}</td><td colspan="${cols.length + 1}"></td></tr>`;
       last = d.country;
     }
-    body += `<tr><td><div class="dname">${esc(d.depot)}</div>${d.city ? `<div class="dcity">${esc(d.city)}</div>` : ""}</td>${cols.map(([k]) => dtCell(d.v[k], k)).join("")}</tr>`;
+    const t = dtTotal(d);
+    const tip = `Sum of ${t.n} amount${t.n === 1 ? "" : "s"} in this row (all charges, incl. storage per day and man-hour)` + (t.left.length ? `. Not included: ${t.left.join("; ")}` : "");
+    const total = t.n ? `<td class="amt dt-total" title="${esc(tip)}">${dtMoney(t.sum)}${t.left.length ? "<i>+</i>" : ""}</td>` : `<td class="na" title="${esc(tip)}">–</td>`;
+    body += `<tr><td><div class="dname">${esc(d.depot)}</div>${d.city ? `<div class="dcity">${esc(d.city)}</div>` : ""}</td>${total}${cols.map(([k]) => dtCell(d.v[k], k)).join("")}</tr>`;
   }
-  $("dtTable").innerHTML = `<thead><tr><th>Depot</th>${cols.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>`
-    + (body || `<tr><td colspan="${cols.length + 1}" style="text-align:center;padding:30px;color:#94a3b8">No depots match these filters</td></tr>`) + "</tbody>";
+  $("dtTable").innerHTML = `<thead><tr><th>Depot</th><th class="dt-total" title="Every amount in the depot's row added up">Estimated<br>Total</th>${cols.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>`
+    + (body || `<tr><td colspan="${cols.length + 2}" style="text-align:center;padding:30px;color:#94a3b8">No depots match these filters</td></tr>`) + "</tbody>";
   const at = dt.data.uploadedAt ? new Date(dt.data.uploadedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-  $("dtFoot").textContent = `All amounts in USD; * = converted from INR / MYR / EUR (hover any amount for the sheet's own value). MSDS quote = priced per product from its MSDS; In package = included in the cleaning price.`
+  $("dtFoot").textContent = `All amounts in USD; * = converted from INR / MYR / EUR (hover any amount for the sheet's own value). Estimated Total = every amount in the depot's row added up (all charges, including storage per day and man-hour); + = some charges are MSDS quotes, in package or notes and aren't included (hover for which). MSDS quote = priced per product from its MSDS; In package = included in the cleaning price.`
     + (dt.data.rateNote ? ` ${dt.data.rateNote}` : "") + ` Source: ${dt.data.source || "DEPOT WISE COSTING"}${at ? `, uploaded ${at}` : ""}${dt.data.uploadedBy ? ` by ${dt.data.uploadedBy}` : ""}.`;
 }
 
